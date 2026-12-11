@@ -91,6 +91,21 @@
     </div>
 </dialog>
 
+<dialog id="visibilityDialog" aria-labelledby="visibilityDialogTitle">
+    <div class="visibility-dialog-content">
+        <div class="visibility-dialog-header">
+            <h2 id="visibilityDialogTitle">Celestial navigation visibility</h2>
+            <button id="visibilityClose" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <label class="visibility-toggle">
+            <input id="visibilityAll" type="checkbox">
+            Show all celestial fixes and attached intercepts
+        </label>
+        <div id="visibilityItems" class="visibility-items"></div>
+        <div id="visibilityMessage" role="status" aria-live="polite"></div>
+    </div>
+</dialog>
+
 <div class="info" id="info">
     <button
         id="infoClose"
