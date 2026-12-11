@@ -277,7 +277,6 @@ let nextPointId = 1;
 let nextLineId = 1;
 let isRestoringNavigationState = false;
 let hiddenCelestialFixIds = new Set();
-let hiddenInterceptIds = new Set();
 let visibilityCheckboxes = new Map();
 
 const infoMessage = document.getElementById("infoMessage");
@@ -659,14 +658,9 @@ function renderVisibilityOptions() {
     const options = celestialFixes().map(point => ({
         type: "fix",
         id: point.id,
-        label: "Fix: " + point.label,
+        label: point.label,
         hidden: hiddenCelestialFixIds.has(point.id)
-    })).concat(intercepts.map(intercept => ({
-        type: "intercept",
-        id: intercept.id,
-        label: "Intercept: " + intercept.starName + " (" + intercept.apPoint.label + ")",
-        hidden: hiddenInterceptIds.has(intercept.id)
-    })));
+    }));
 
     options.forEach(option => {
         const label = document.createElement("label");
@@ -676,8 +670,7 @@ function renderVisibilityOptions() {
         checkbox.id = "visibility-" + option.type + "-" + option.id;
         checkbox.checked = !option.hidden;
         checkbox.addEventListener("change", () => {
-            setCelestialObjectVisibility(
-                option.type,
+            setCelestialFixVisibility(
                 option.id,
                 checkbox.checked
             );
@@ -697,7 +690,7 @@ function renderVisibilityOptions() {
     visibilityAll.disabled = options.length === 0;
     visibilityMessage.textContent = options.length
         ? ""
-        : "No celestial fixes or intercepts are available.";
+        : "No celestial fixes are available.";
 }
 
 function openVisibilityDialog() {
@@ -711,8 +704,7 @@ function persistCelestialVisibility() {
             visibilityStorageKey,
             JSON.stringify({
                 version: 1,
-                hiddenCelestialFixIds: Array.from(hiddenCelestialFixIds),
-                hiddenInterceptIds: Array.from(hiddenInterceptIds)
+                hiddenCelestialFixIds: Array.from(hiddenCelestialFixIds)
             })
         );
     } catch (error) {
@@ -741,12 +733,12 @@ function loadCelestialVisibility() {
             !state ||
             state.version !== 1 ||
             !validIdList(state.hiddenCelestialFixIds) ||
-            !validIdList(state.hiddenInterceptIds)
+            (state.hiddenInterceptIds !== undefined &&
+                !validIdList(state.hiddenInterceptIds))
         ) {
             throw new Error("Saved visibility settings are invalid");
         }
         hiddenCelestialFixIds = new Set(state.hiddenCelestialFixIds);
-        hiddenInterceptIds = new Set(state.hiddenInterceptIds);
     } catch (error) {
         showStorageError("load visibility", error);
     }
@@ -771,9 +763,7 @@ function applyCelestialVisibility() {
         );
     });
     intercepts.forEach(intercept => {
-        const visible =
-            !hiddenCelestialFixIds.has(intercept.apPoint.id) &&
-            !hiddenInterceptIds.has(intercept.id);
+        const visible = !hiddenCelestialFixIds.has(intercept.apPoint.id);
         interceptLayers(intercept).forEach(layer =>
             setLayerVisibility(layer, visible)
         );
@@ -833,26 +823,18 @@ function deselectHiddenObject() {
         hiddenCelestialFixIds.has(point.id) &&
         connectedObjects(point).has(selectedObject)
     );
-    const selectedInterceptIsHidden = intercepts.some(intercept =>
-        intercept === selectedObject &&
-        (hiddenInterceptIds.has(intercept.id) ||
-            hiddenCelestialFixIds.has(intercept.apPoint.id))
-    );
-    if (hiddenFixAffectsSelection || selectedInterceptIsHidden) {
+    if (hiddenFixAffectsSelection) {
         selectedObject = null;
         updateSelectionStyle();
         setInfoMessage("Selection cleared because its celestial fix or intercept is hidden");
     }
 }
 
-function setCelestialObjectVisibility(type, id, visible) {
-    const hiddenIds = type === "fix"
-        ? hiddenCelestialFixIds
-        : hiddenInterceptIds;
+function setCelestialFixVisibility(id, visible) {
     if (visible) {
-        hiddenIds.delete(id);
+        hiddenCelestialFixIds.delete(id);
     } else {
-        hiddenIds.add(id);
+        hiddenCelestialFixIds.add(id);
     }
     applyCelestialVisibility();
     renderVisibilityOptions();
@@ -862,13 +844,9 @@ function setCelestialObjectVisibility(type, id, visible) {
 function setAllCelestialVisibility(visible) {
     if (visible) {
         hiddenCelestialFixIds.clear();
-        hiddenInterceptIds.clear();
     } else {
         celestialFixes().forEach(point =>
             hiddenCelestialFixIds.add(point.id)
-        );
-        intercepts.forEach(intercept =>
-            hiddenInterceptIds.add(intercept.id)
         );
     }
     applyCelestialVisibility();
@@ -2672,7 +2650,11 @@ function deleteSelectedObject() {
         removedLayers.forEach(layer => map.removeLayer(layer));
         objects = objects.filter(object => !removedLayers.has(object));
         intercepts = intercepts.filter(intercept => intercept !== selectedIntercept);
-        hiddenInterceptIds.delete(selectedIntercept.id);
+        if (!intercepts.some(
+            intercept => intercept.apPoint === selectedIntercept.apPoint
+        )) {
+            hiddenCelestialFixIds.delete(selectedIntercept.apPoint.id);
+        }
         selectedObject = null;
         renderVisibilityOptions();
         updateSelectionStyle();
@@ -2825,9 +2807,6 @@ function deleteSelectedObject() {
     points = points.filter(point => !affectedPoints.has(point));
     affectedPoints.forEach(point =>
         hiddenCelestialFixIds.delete(point.id)
-    );
-    affectedIntercepts.forEach(intercept =>
-        hiddenInterceptIds.delete(intercept.id)
     );
     selectedObject = null;
     renderVisibilityOptions();
@@ -2987,7 +2966,6 @@ document.getElementById("clearTool").onclick = () => {
     }
     clearNavigationGraph();
     hiddenCelestialFixIds.clear();
-    hiddenInterceptIds.clear();
     renderVisibilityOptions();
     try {
         window.localStorage.removeItem(navigationStorageKey);

@@ -633,7 +633,7 @@ test("toolbar menu collapses and info panel can close and reopen", () => {
     assert.equal(elements.info.hidden, false);
 });
 
-test("celestial visibility control hides individual intercepts and restores preferences", () => {
+test("celestial visibility hides a fix and its intercepts, then restores preferences", () => {
     const app = createApp();
     const addCelestialSight = (lat, lng, name) => {
         app.select("fixTool");
@@ -649,9 +649,10 @@ test("celestial visibility control hides individual intercepts and restores pref
 
     app.openVisibilityDialog();
     assert.equal(app.elements.visibilityDialog.open, true);
-    assert.equal(app.visibilityCheckboxes().size, 4);
-    app.changeVisibility("intercept", "line-1", false);
+    assert.equal(app.visibilityCheckboxes().size, 2);
+    app.changeVisibility("fix", "point-1", false);
 
+    assert.equal(app.layers.has(app.markers[0]), false);
     assert.equal(app.layers.has(app.lines[0]), false);
     assert.equal(app.layers.has(app.lines[1]), false);
     assert.equal(app.layers.has(app.interceptStars[0]), false);
@@ -661,16 +662,16 @@ test("celestial visibility control hides individual intercepts and restores pref
         JSON.parse(app.storageValues.get("navi-tools.visibility.v1")),
         {
             version: 1,
-            hiddenCelestialFixIds: [],
-            hiddenInterceptIds: ["line-1"]
+            hiddenCelestialFixIds: ["point-1"]
         }
     );
 
     const restored = createApp({ storageValues: app.storageValues });
+    assert.equal(restored.layers.has(restored.markers[0]), false);
     assert.equal(restored.layers.has(restored.lines[0]), false);
     assert.equal(restored.layers.has(restored.interceptStars[0]), false);
     assert.equal(restored.layers.has(restored.lines[2]), true);
-    assert.equal(restored.activeMarkers.length, 2);
+    assert.equal(restored.activeMarkers.length, 1);
 
     restored.changeAllVisibility(false);
     assert.equal(restored.activeMarkers.length, 0);

@@ -14,10 +14,10 @@ panel. The compass rose can be moved and resized; it shows magnetic variation
 for the location beneath its center.
 
 Use **Visibility** beside the upper-right layer control to show or hide all
-celestial fixes and intercepts together or choose them individually. Visibility
-choices are saved in the browser's local storage. Hiding a celestial fix also
-hides its attached intercept sights and clears the selection of that fix and
-its connected navigation objects.
+celestial fixes together or choose them individually. Each fix's intercept
+sights follow its visibility. Choices are saved in the browser's local storage.
+Hiding a celestial fix also clears the selection of that fix and its connected
+navigation objects.
 
 ### Navigation tools
 
