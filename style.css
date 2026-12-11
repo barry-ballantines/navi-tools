@@ -512,6 +512,80 @@ dialog#ioDialog {
     margin-left: auto;
 }
 
+dialog#visibilityDialog {
+    width: min(440px, calc(100vw - 48px));
+    max-width: 440px;
+    max-height: calc(100vh - 48px);
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+}
+
+#visibilityDialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.visibility-dialog-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+}
+
+.visibility-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.visibility-dialog-header h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.visibility-dialog-header button {
+    padding: 2px 8px;
+    border: 0;
+    background: transparent;
+    font-size: 22px;
+}
+
+.visibility-toggle,
+.visibility-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.visibility-items {
+    display: grid;
+    gap: 8px;
+    max-height: min(50vh, 360px);
+    overflow-y: auto;
+}
+
+.visibility-item {
+    padding-left: 18px;
+}
+
+.visibility-item input,
+.visibility-toggle input {
+    margin: 0;
+}
+
+.celestial-visibility-button {
+    display: block;
+    min-width: 82px;
+    padding: 6px 8px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+    background: #fff;
+    color: #222;
+    font-size: 12px;
+    cursor: pointer;
+}
+
 [hidden] {
     display: none !important;
 }

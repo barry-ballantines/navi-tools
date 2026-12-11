@@ -19,7 +19,8 @@ function distanceInNM(first, second) {
 
 function createApp(options = {}) {
     const eventHandlers = {};
-    const element = id => ({
+    let nextElementId = 1;
+    const element = (id, tagName) => ({
         id,
         innerHTML: "",
         textContent: "",
@@ -27,22 +28,45 @@ function createApp(options = {}) {
         style: {},
         hidden: false,
         disabled: false,
-        tagName: id.toLowerCase().includes("bearing") ||
+        tagName: tagName || (id.toLowerCase().includes("bearing") ||
             id.toLowerCase().includes("distance") ||
             id.toLowerCase().includes("label") ||
             id.toLowerCase().includes("position")
             ? "INPUT"
-            : "DIV",
+            : "DIV"),
+        children: [],
         classList: { add() {}, remove() {} },
         attributes: {},
         files: [],
         setAttribute(name, value) { this.attributes[name] = value; },
         getAttribute(name) { return this.attributes[name] || null; },
         querySelector() { return element(id + "Child"); },
-        addEventListener(event, handler) {
-            eventHandlers[id + ":" + event] = handler;
+        appendChild(child) {
+            this.children.push(child);
+            child.parentNode = this;
+            return child;
         },
-        click() { this.clickCount = (this.clickCount || 0) + 1; },
+        replaceChildren(...children) {
+            this.children = [];
+            children.forEach(child => this.appendChild(child));
+        },
+        addEventListener(event, handler) {
+            this.listeners = this.listeners || {};
+            this.listeners[event] = handler;
+            eventHandlers[this.id + ":" + event] = handler;
+        },
+        click() {
+            this.clickCount = (this.clickCount || 0) + 1;
+            if (this.onclick) {
+                this.onclick();
+            }
+            if (this.listeners && this.listeners.click) {
+                this.listeners.click({
+                    preventDefault() {},
+                    stopPropagation() {}
+                });
+            }
+        },
         showModal() { this.open = true; },
         close() { this.open = false; },
         focus() {}
@@ -53,6 +77,8 @@ function createApp(options = {}) {
             "fixTool", "drTool", "gcrTool", "brgToTool", "intTool", "clearTool",
             "ioTool", "ioDialog", "ioClose", "ioText", "ioMessage", "ioFile",
             "ioUpload", "ioDownload", "ioActivate",
+            "visibilityDialog", "visibilityClose", "visibilityAll",
+            "visibilityItems", "visibilityMessage",
             "pointInfo", "pointType", "pointLabel", "pointPosition",
             "deleteObject", "deleteLineObject", "deleteInterceptObject",
             "deleteRouteObject", "lineInfo", "lineTitle", "lineBearing", "lineDistance",
@@ -181,6 +207,7 @@ function createApp(options = {}) {
             handlers[event].push(handler);
         },
         removeLayer(layer) { layers.delete(layer); },
+        addLayer(layer) { layers.add(layer); return this; },
         getCenter() { return mapCenter; },
         getZoom() { return mapZoom; },
         getPixelBounds() { return gridState.pixelBounds; },
@@ -325,14 +352,23 @@ function createApp(options = {}) {
                 return this;
             }
         }),
-        control: {
-            layers(baseLayers, overlays, options) {
-                layerControl.baseLayers = baseLayers;
-                layerControl.overlays = overlays;
-                layerControl.options = options;
-                return { addTo() {} };
+        control: Object.assign(
+            options => ({
+                onAdd: null,
+                addTo() {
+                    layerControl.visibilityButton = this.onAdd();
+                    return this;
+                }
+            }),
+            {
+                layers(baseLayers, overlays, options) {
+                    layerControl.baseLayers = baseLayers;
+                    layerControl.overlays = overlays;
+                    layerControl.options = options;
+                    return { addTo() {} };
+                }
             }
-        },
+        ),
         point: (x, y) => ({ x, y }),
         latLng: (lat, lng) => ({ lat, lng }),
         divIcon: options => options,
@@ -363,9 +399,8 @@ function createApp(options = {}) {
                         }
                     };
                 }
-                const element = {
-                    tagName,
-                    getContext: () => ({
+                const created = element("created-" + nextElementId++, tagName);
+                created.getContext = () => ({
                         set font(value) { gridState.font = value; },
                         set fillStyle(value) { gridState.fillStyle = value; },
                         set textAlign(value) { gridState.textAlign = value; },
@@ -392,9 +427,8 @@ function createApp(options = {}) {
                                 fillStyle: gridState.fillStyle
                             });
                         }
-                    })
-                };
-                return element;
+                    });
+                return created;
             },
             body: {
                 appendChild(child) { child.parentNode = this; }
@@ -477,6 +511,21 @@ function createApp(options = {}) {
         ready: () => vm.runInNewContext("magneticVariationUpdate", sandboxContext),
         grid: () => vm.runInNewContext("coordinateGrid", sandboxContext),
         elements,
+        visibilityCheckboxes: () =>
+            vm.runInNewContext("visibilityCheckboxes", sandboxContext),
+        openVisibilityDialog: () => layerControl.visibilityButton.click(),
+        changeVisibility: (type, id, visible) => {
+            const checkbox = vm.runInNewContext(
+                "visibilityCheckboxes.get(" + JSON.stringify(type + ":" + id) + ")",
+                sandboxContext
+            );
+            checkbox.checked = visible;
+            checkbox.listeners.change();
+        },
+        changeAllVisibility: visible => {
+            elements.visibilityAll.checked = visible;
+            eventHandlers["visibilityAll:change"]();
+        },
         confirmations,
         setConfirmResult: result => {
             confirmResult = result;
@@ -582,6 +631,96 @@ test("toolbar menu collapses and info panel can close and reopen", () => {
     assert.equal(elements.info.hidden, true);
     elements.fixTool.onclick();
     assert.equal(elements.info.hidden, false);
+});
+
+test("celestial visibility control hides individual intercepts and restores preferences", () => {
+    const app = createApp();
+    const addCelestialSight = (lat, lng, name) => {
+        app.select("fixTool");
+        app.click(lat, lng);
+        app.select("intTool");
+        app.elements.intName.value = name;
+        app.elements.intBearing.value = "45";
+        app.elements.intDistance.value = "5";
+        app.submit("intForm");
+    };
+    addCelestialSight(1, 2, "Sirius");
+    addCelestialSight(3, 4, "Vega");
+
+    app.openVisibilityDialog();
+    assert.equal(app.elements.visibilityDialog.open, true);
+    assert.equal(app.visibilityCheckboxes().size, 4);
+    app.changeVisibility("intercept", "line-1", false);
+
+    assert.equal(app.layers.has(app.lines[0]), false);
+    assert.equal(app.layers.has(app.lines[1]), false);
+    assert.equal(app.layers.has(app.interceptStars[0]), false);
+    assert.equal(app.layers.has(app.lines[2]), true);
+    assert.equal(app.layers.has(app.interceptStars[1]), true);
+    assert.deepEqual(
+        JSON.parse(app.storageValues.get("navi-tools.visibility.v1")),
+        {
+            version: 1,
+            hiddenCelestialFixIds: [],
+            hiddenInterceptIds: ["line-1"]
+        }
+    );
+
+    const restored = createApp({ storageValues: app.storageValues });
+    assert.equal(restored.layers.has(restored.lines[0]), false);
+    assert.equal(restored.layers.has(restored.interceptStars[0]), false);
+    assert.equal(restored.layers.has(restored.lines[2]), true);
+    assert.equal(restored.activeMarkers.length, 2);
+
+    restored.changeAllVisibility(false);
+    assert.equal(restored.activeMarkers.length, 0);
+    assert.equal(restored.lines.every(line => !restored.layers.has(line)), true);
+    restored.changeAllVisibility(true);
+    assert.equal(restored.activeMarkers.length, 2);
+    assert.equal(restored.lines.every(line => restored.layers.has(line)), true);
+});
+
+test("hiding a celestial fix hides its sight and clears selection in its DR graph", () => {
+    const app = createApp();
+    app.select("fixTool");
+    app.click(0, 0);
+    app.select("drTool");
+    app.elements.drBearing.value = "90";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+    app.select("drTool");
+    app.elements.drBearing.value = "180";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+    app.markers[1].fire("click");
+    app.select("intTool");
+    app.elements.intName.value = "Polaris";
+    app.elements.intBearing.value = "0";
+    app.elements.intDistance.value = "5";
+    app.submit("intForm");
+
+    app.markers[2].fire("click");
+    assert.match(app.markers[2].icon.className, /navigation-point-selected/);
+    app.changeVisibility("fix", "point-2", false);
+
+    assert.equal(app.layers.has(app.markers[1]), false);
+    assert.equal(app.layers.has(app.interceptStars[0]), false);
+    assert.equal(app.layers.has(app.lines[2]), false);
+    assert.equal(app.layers.has(app.lines[3]), false);
+    assert.equal(app.layers.has(app.lines[1]), true);
+    assert.equal(app.layers.has(app.markers[2]), true);
+    assert.doesNotMatch(app.markers[2].icon.className, /navigation-point-selected/);
+    assert.equal(
+        app.lines[0].element.classList.contains("navigation-line-selected"),
+        false
+    );
+    assert.match(app.text(), /Selection cleared/);
+
+    app.changeVisibility("fix", "point-2", true);
+    app.lines[0].fire("click");
+    assert.equal(app.lines[0].element.classList.contains("navigation-line-selected"), true);
+    app.changeVisibility("fix", "point-2", false);
+    assert.equal(app.lines[0].element.classList.contains("navigation-line-selected"), false);
 });
 
 test("selected object info provides a touch-friendly delete action", () => {
