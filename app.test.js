@@ -352,23 +352,28 @@ function createApp(options = {}) {
                 return this;
             }
         }),
-        control: Object.assign(
-            options => ({
-                onAdd: null,
-                addTo() {
-                    layerControl.visibilityButton = this.onAdd();
-                    return this;
-                }
-            }),
-            {
-                layers(baseLayers, overlays, options) {
-                    layerControl.baseLayers = baseLayers;
-                    layerControl.overlays = overlays;
-                    layerControl.options = options;
-                    return { addTo() {} };
+        control: {
+            layers(baseLayers, overlays, options) {
+                const layersList = element("layersList", "FORM");
+                const container = element("layersControl", "DIV");
+                container.querySelector = selector =>
+                    selector === ".leaflet-control-layers-list"
+                        ? layersList
+                        : null;
+                layerControl.baseLayers = baseLayers;
+                layerControl.overlays = overlays;
+                layerControl.options = options;
+                layerControl.list = layersList;
+                return {
+                    onAdd() { return container; },
+                    addTo() {
+                        layerControl.container = this.onAdd();
+                        layerControl.visibilityButton = layersList.children[0];
+                        return this;
+                    }
                 }
             }
-        ),
+        },
         point: (x, y) => ({ x, y }),
         latLng: (lat, lng) => ({ lat, lng }),
         divIcon: options => options,
@@ -1805,6 +1810,10 @@ test("OpenSeaMap seamarks and the coordinate grid are enabled as overlays", () =
     assert.equal(app.layerControl.baseLayers.OpenStreetMap !== undefined, true);
     assert.equal(app.layerControl.overlays["Nautical Marks (OpenSeaMap)"] !== undefined, true);
     assert.equal(app.layerControl.overlays["Latitude/Longitude Grid"] !== undefined, true);
+    assert.equal(
+        app.layerControl.visibilityButton.parentNode,
+        app.layerControl.list
+    );
 });
 
 test("the coordinate grid renders canvas lines and coordinate labels", () => {

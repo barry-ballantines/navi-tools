@@ -240,17 +240,18 @@ map.on("moveend", redrawCoordinateGridLabels);
 map.on("zoomend", redrawCoordinateGridLabels);
 map.on("resize", redrawCoordinateGridLabels);
 
-L.control.layers(
+const layersControl = L.control.layers(
     { "OpenStreetMap": osm },
     {
         "Nautical Marks (OpenSeaMap)": seamark,
         "Latitude/Longitude Grid": coordinateGrid
     },
     { collapsed: true }
-).addTo(map);
-
-const celestialVisibilityControl = L.control({ position: "topright" });
-celestialVisibilityControl.onAdd = function() {
+);
+const originalLayersControlOnAdd = layersControl.onAdd;
+layersControl.onAdd = function(controlMap) {
+    const container = originalLayersControlOnAdd.call(this, controlMap);
+    const layersList = container.querySelector(".leaflet-control-layers-list");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "celestial-visibility-button";
@@ -258,9 +259,10 @@ celestialVisibilityControl.onAdd = function() {
     button.setAttribute("aria-label", "Configure celestial navigation visibility");
     button.textContent = "Visibility";
     button.addEventListener("click", openVisibilityDialog);
-    return button;
+    layersList.appendChild(button);
+    return container;
 };
-celestialVisibilityControl.addTo(map);
+layersControl.addTo(map);
 
 let mode = null;
 let points = [];

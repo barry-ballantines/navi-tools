@@ -576,7 +576,9 @@ dialog#visibilityDialog {
 
 .celestial-visibility-button {
     display: block;
-    min-width: 82px;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 6px;
     padding: 6px 8px;
     border: 1px solid rgba(0, 0, 0, 0.2);
     border-radius: 4px;
