@@ -1,4 +1,5 @@
 const navigationStorageKey = "navi-tools.navigation.v1";
+const visibilityStorageKey = "navi-tools.visibility.v1";
 const viewportStorageKey = "navi-tools.viewport.v1";
 const defaultMapCenter = [54.0, 10.0];
 const defaultMapZoom = 6;
@@ -239,14 +240,29 @@ map.on("moveend", redrawCoordinateGridLabels);
 map.on("zoomend", redrawCoordinateGridLabels);
 map.on("resize", redrawCoordinateGridLabels);
 
-L.control.layers(
+const layersControl = L.control.layers(
     { "OpenStreetMap": osm },
     {
         "Nautical Marks (OpenSeaMap)": seamark,
         "Latitude/Longitude Grid": coordinateGrid
     },
     { collapsed: true }
-).addTo(map);
+);
+const originalLayersControlOnAdd = layersControl.onAdd;
+layersControl.onAdd = function(controlMap) {
+    const container = originalLayersControlOnAdd.call(this, controlMap);
+    const layersList = container.querySelector(".leaflet-control-layers-list");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "celestial-visibility-button";
+    button.title = "Configure celestial navigation visibility";
+    button.setAttribute("aria-label", "Configure celestial navigation visibility");
+    button.textContent = "Visibility";
+    button.addEventListener("click", openVisibilityDialog);
+    layersList.appendChild(button);
+    return container;
+};
+layersControl.addTo(map);
 
 let mode = null;
 let points = [];
@@ -262,6 +278,8 @@ let nextDrNumber = 1;
 let nextPointId = 1;
 let nextLineId = 1;
 let isRestoringNavigationState = false;
+let hiddenCelestialFixIds = new Set();
+let visibilityCheckboxes = new Map();
 
 const infoMessage = document.getElementById("infoMessage");
 const pointInfo = document.getElementById("pointInfo");
@@ -302,6 +320,11 @@ const interceptInfo = document.getElementById("interceptInfo");
 const interceptName = document.getElementById("interceptName");
 const interceptBearing = document.getElementById("interceptBearing");
 const interceptDistance = document.getElementById("interceptDistance");
+const visibilityDialog = document.getElementById("visibilityDialog");
+const visibilityClose = document.getElementById("visibilityClose");
+const visibilityAll = document.getElementById("visibilityAll");
+const visibilityItems = document.getElementById("visibilityItems");
+const visibilityMessage = document.getElementById("visibilityMessage");
 const intPopup = document.getElementById("intPopup");
 const intForm = document.getElementById("intForm");
 const intFixLabel = document.getElementById("intFixLabel");
@@ -621,6 +644,222 @@ function showInterceptInfo(intercept) {
     interceptBearing.value = intercept.bearing;
     interceptDistance.value = intercept.interceptNM;
 }
+
+function celestialFixes() {
+    const apPoints = new Set(intercepts.map(intercept => intercept.apPoint));
+    return points.filter(point => apPoints.has(point));
+}
+
+function renderVisibilityOptions() {
+    if (!visibilityItems) {
+        return;
+    }
+
+    visibilityItems.replaceChildren();
+    visibilityCheckboxes = new Map();
+    const options = celestialFixes().map(point => ({
+        type: "fix",
+        id: point.id,
+        label: point.label,
+        hidden: hiddenCelestialFixIds.has(point.id)
+    }));
+
+    options.forEach(option => {
+        const label = document.createElement("label");
+        label.className = "visibility-item";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.id = "visibility-" + option.type + "-" + option.id;
+        checkbox.checked = !option.hidden;
+        checkbox.addEventListener("change", () => {
+            setCelestialFixVisibility(
+                option.id,
+                checkbox.checked
+            );
+        });
+        const text = document.createElement("span");
+        text.textContent = option.label;
+        label.appendChild(checkbox);
+        label.appendChild(text);
+        visibilityItems.appendChild(label);
+        visibilityCheckboxes.set(option.type + ":" + option.id, checkbox);
+    });
+
+    const hiddenCount = options.filter(option => option.hidden).length;
+    visibilityAll.checked = hiddenCount === 0;
+    visibilityAll.indeterminate =
+        hiddenCount > 0 && hiddenCount < options.length;
+    visibilityAll.disabled = options.length === 0;
+    visibilityMessage.textContent = options.length
+        ? ""
+        : "No celestial fixes are available.";
+}
+
+function openVisibilityDialog() {
+    renderVisibilityOptions();
+    visibilityDialog.showModal();
+}
+
+function persistCelestialVisibility() {
+    try {
+        window.localStorage.setItem(
+            visibilityStorageKey,
+            JSON.stringify({
+                version: 1,
+                hiddenCelestialFixIds: Array.from(hiddenCelestialFixIds)
+            })
+        );
+    } catch (error) {
+        showStorageError("save visibility", error);
+    }
+}
+
+function loadCelestialVisibility() {
+    let serialized;
+    try {
+        serialized = window.localStorage.getItem(visibilityStorageKey);
+    } catch (error) {
+        showStorageError("load visibility", error);
+        return;
+    }
+    if (serialized === null) {
+        return;
+    }
+
+    try {
+        const state = JSON.parse(serialized);
+        const validIdList = ids =>
+            Array.isArray(ids) &&
+            ids.every(id => typeof id === "string" && id.length > 0);
+        if (
+            !state ||
+            state.version !== 1 ||
+            !validIdList(state.hiddenCelestialFixIds) ||
+            (state.hiddenInterceptIds !== undefined &&
+                !validIdList(state.hiddenInterceptIds))
+        ) {
+            throw new Error("Saved visibility settings are invalid");
+        }
+        hiddenCelestialFixIds = new Set(state.hiddenCelestialFixIds);
+    } catch (error) {
+        showStorageError("load visibility", error);
+    }
+}
+
+function setLayerVisibility(layer, visible) {
+    if (!layer) {
+        return;
+    }
+    if (visible) {
+        map.addLayer(layer);
+    } else {
+        map.removeLayer(layer);
+    }
+}
+
+function applyCelestialVisibility() {
+    celestialFixes().forEach(point => {
+        setLayerVisibility(
+            point.marker,
+            !hiddenCelestialFixIds.has(point.id)
+        );
+    });
+    intercepts.forEach(intercept => {
+        const visible = !hiddenCelestialFixIds.has(intercept.apPoint.id);
+        interceptLayers(intercept).forEach(layer =>
+            setLayerVisibility(layer, visible)
+        );
+    });
+    deselectHiddenObject();
+}
+
+function connectedObjects(point) {
+    const connectedPoints = new Set([point]);
+    const connectedLines = new Set();
+    let changed = true;
+    while (changed) {
+        changed = false;
+        navigationLines.forEach(line => {
+            if (
+                (connectedPoints.has(line.startPoint) ||
+                    connectedPoints.has(line.endPoint)) &&
+                !connectedLines.has(line)
+            ) {
+                connectedLines.add(line);
+                connectedPoints.add(line.startPoint);
+                connectedPoints.add(line.endPoint);
+                changed = true;
+            }
+        });
+        greatCircleRoutes.forEach(route => {
+            if (
+                connectedPoints.has(route.startPoint) ||
+                connectedPoints.has(route.endPoint)
+            ) {
+                connectedLines.add(route);
+                if (!connectedPoints.has(route.startPoint)) {
+                    connectedPoints.add(route.startPoint);
+                    changed = true;
+                }
+                if (!connectedPoints.has(route.endPoint)) {
+                    connectedPoints.add(route.endPoint);
+                    changed = true;
+                }
+            }
+        });
+    }
+    bearingLines
+        .filter(line => connectedPoints.has(line.fixPoint))
+        .forEach(line => connectedLines.add(line));
+    intercepts
+        .filter(intercept => connectedPoints.has(intercept.apPoint))
+        .forEach(intercept => connectedLines.add(intercept));
+    return new Set([...connectedPoints, ...connectedLines]);
+}
+
+function deselectHiddenObject() {
+    if (!selectedObject) {
+        return;
+    }
+    const hiddenFixAffectsSelection = celestialFixes().some(point =>
+        hiddenCelestialFixIds.has(point.id) &&
+        connectedObjects(point).has(selectedObject)
+    );
+    if (hiddenFixAffectsSelection) {
+        selectedObject = null;
+        updateSelectionStyle();
+        setInfoMessage("Selection cleared because its celestial fix or intercept is hidden");
+    }
+}
+
+function setCelestialFixVisibility(id, visible) {
+    if (visible) {
+        hiddenCelestialFixIds.delete(id);
+    } else {
+        hiddenCelestialFixIds.add(id);
+    }
+    applyCelestialVisibility();
+    renderVisibilityOptions();
+    persistCelestialVisibility();
+}
+
+function setAllCelestialVisibility(visible) {
+    if (visible) {
+        hiddenCelestialFixIds.clear();
+    } else {
+        celestialFixes().forEach(point =>
+            hiddenCelestialFixIds.add(point.id)
+        );
+    }
+    applyCelestialVisibility();
+    renderVisibilityOptions();
+    persistCelestialVisibility();
+}
+
+visibilityAll.addEventListener("change", () =>
+    setAllCelestialVisibility(visibilityAll.checked)
+);
+visibilityClose.onclick = () => visibilityDialog.close();
 
 function updateSelectionStyle() {
     points.forEach(point =>
@@ -1603,6 +1842,7 @@ function createIntercept(apPoint, starName, bearing, interceptNM, options = {}) 
         intercept.lopAnnotation
     ].filter(Boolean));
     renderIntercept(intercept);
+    renderVisibilityOptions();
     return intercept;
 }
 
@@ -2026,6 +2266,8 @@ function rebuildNavigationState(state) {
                 }
             );
         });
+        renderVisibilityOptions();
+        applyCelestialVisibility();
         updateSelectionStyle();
     } finally {
         isRestoringNavigationState = false;
@@ -2410,10 +2652,17 @@ function deleteSelectedObject() {
         removedLayers.forEach(layer => map.removeLayer(layer));
         objects = objects.filter(object => !removedLayers.has(object));
         intercepts = intercepts.filter(intercept => intercept !== selectedIntercept);
+        if (!intercepts.some(
+            intercept => intercept.apPoint === selectedIntercept.apPoint
+        )) {
+            hiddenCelestialFixIds.delete(selectedIntercept.apPoint.id);
+        }
         selectedObject = null;
+        renderVisibilityOptions();
         updateSelectionStyle();
         setInfoMessage("INT lines deleted");
         persistNavigationState();
+        persistCelestialVisibility();
         return;
     }
     if (selectedBearingLine) {
@@ -2558,12 +2807,17 @@ function deleteSelectedObject() {
         route => !affectedGreatCircleRoutes.has(route)
     );
     points = points.filter(point => !affectedPoints.has(point));
+    affectedPoints.forEach(point =>
+        hiddenCelestialFixIds.delete(point.id)
+    );
     selectedObject = null;
+    renderVisibilityOptions();
     updateSelectionStyle();
     setInfoMessage(affectedBearingLines.size || affectedIntercepts.size
         ? "FIX and attached navigation lines deleted"
         : "Object and dependent DRs deleted");
     persistNavigationState();
+    persistCelestialVisibility();
 }
 
 deleteObjectButtons.forEach(button => {
@@ -2713,8 +2967,11 @@ document.getElementById("clearTool").onclick = () => {
         return;
     }
     clearNavigationGraph();
+    hiddenCelestialFixIds.clear();
+    renderVisibilityOptions();
     try {
         window.localStorage.removeItem(navigationStorageKey);
+        window.localStorage.removeItem(visibilityStorageKey);
         setInfoMessage("Cleared");
     } catch (error) {
         showStorageError("clear", error);
@@ -2742,6 +2999,7 @@ map.on("click", event => {
     }
 });
 
+loadCelestialVisibility();
 restoreNavigationState();
 if (viewportReadError) {
     showStorageError("load map viewport", viewportReadError);

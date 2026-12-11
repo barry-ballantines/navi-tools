@@ -13,6 +13,12 @@ objects, and select objects on the map to inspect or edit them in the informatio
 panel. The compass rose can be moved and resized; it shows magnetic variation
 for the location beneath its center.
 
+Open the upper-right **Layers** menu and choose **Visibility** to show or hide
+all celestial fixes together or choose them individually. Each fix's intercept
+sights follow its visibility. Choices are saved in the browser's local storage.
+Hiding a celestial fix also clears the selection of that fix and its connected
+navigation objects.
+
 ### Navigation tools
 
 - **FIX** — Select FIX, then click the map to place a named fix. Fixes can be
