@@ -22,7 +22,8 @@ navigation objects.
 ### Navigation tools
 
 - **FIX** — Select FIX, then click the map to place a named fix. Fixes can be
-  moved by dragging or edited in the information panel.
+  moved by dragging or edited in the information panel, including choosing a
+  circle, square, or triangle symbol. The circle is the default.
 - **DR** — Select a FIX or DR, then choose DR and enter a true bearing and
   distance in nautical miles. The resulting dead-reckoning point can start
   another DR leg.
