@@ -2988,6 +2988,7 @@ intForm.addEventListener("submit", event => {
 });
 
 pointInfo.addEventListener("submit", applyPointEdits);
+pointSymbol.addEventListener("change", applyPointEdits);
 lineInfo.addEventListener("submit", applyLineEdits);
 interceptInfo.addEventListener("submit", applyInterceptEdits);
 

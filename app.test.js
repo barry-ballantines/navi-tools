@@ -906,7 +906,7 @@ test("FIX symbols can be selected, saved, restored, and default when omitted", (
     app.click(1, 2);
 
     app.elements.pointSymbol.value = "square";
-    app.submit("pointInfo");
+    app.elements.pointSymbol.listeners.change({ preventDefault() {} });
     assert.match(app.markers[0].icon.className, /navigation-point-symbol-square/);
     assert.equal(
         JSON.parse(app.storageValues.get("navi-tools.navigation.v1"))
@@ -915,7 +915,7 @@ test("FIX symbols can be selected, saved, restored, and default when omitted", (
     );
 
     app.elements.pointSymbol.value = "triangle";
-    app.submit("pointInfo");
+    app.elements.pointSymbol.listeners.change({ preventDefault() {} });
     assert.match(app.markers[0].icon.className, /navigation-point-symbol-triangle/);
 
     const restored = createApp({ storageValues: app.storageValues });
