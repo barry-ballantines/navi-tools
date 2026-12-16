@@ -128,13 +128,6 @@
     <form id="pointInfo" hidden>
         <strong id="pointType"></strong>
         <label>Label <input id="pointLabel" type="text" required></label>
-        <label id="pointSymbolField">FIX symbol
-            <select id="pointSymbol">
-                <option value="circle">Circle</option>
-                <option value="square">Square</option>
-                <option value="triangle">Triangle</option>
-            </select>
-        </label>
         <label>Position
             <input
                 id="pointPosition"
@@ -143,6 +136,13 @@
                 placeholder="N 54° 10.12' - E 10° 12.34'"
                 required
             >
+        </label>
+        <label id="pointSymbolField">Symbol
+            <select id="pointSymbol">
+                <option value="circle">Circle (default)</option>
+                <option value="square">Square (EP Bowditch)</option>
+                <option value="triangle">Triangle (EP RYA)</option>
+            </select>
         </label>
         <div class="info-actions">
             <button
