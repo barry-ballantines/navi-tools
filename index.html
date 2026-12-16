@@ -128,6 +128,13 @@
     <form id="pointInfo" hidden>
         <strong id="pointType"></strong>
         <label>Label <input id="pointLabel" type="text" required></label>
+        <label id="pointSymbolField">FIX symbol
+            <select id="pointSymbol">
+                <option value="standard">Standard FIX (circle with dot)</option>
+                <option value="bowditch">Bowditch (Estimated Position)</option>
+                <option value="rya">RYA (Estimated position)</option>
+            </select>
+        </label>
         <label>Position
             <input
                 id="pointPosition"

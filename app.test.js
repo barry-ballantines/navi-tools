@@ -80,6 +80,7 @@ function createApp(options = {}) {
             "visibilityDialog", "visibilityClose", "visibilityAll",
             "visibilityItems", "visibilityMessage",
             "pointInfo", "pointType", "pointLabel", "pointPosition",
+            "pointSymbolField", "pointSymbol",
             "deleteObject", "deleteLineObject", "deleteInterceptObject",
             "deleteRouteObject", "lineInfo", "lineTitle", "lineBearing", "lineDistance",
             "drPopup", "drForm",
@@ -895,6 +896,55 @@ test("FIX tool places named, draggable FIX points only while active", () => {
     assert.equal(app.lines.length, 0);
     assert.equal(app.text(), "");
     assert.equal(app.elements.pointLabel.value, "FIX 2");
+    assert.equal(app.elements.pointSymbol.value, "standard");
+    assert.equal(app.elements.pointSymbolField.hidden, false);
+});
+
+test("FIX symbols can be selected, saved, restored, and default when omitted", () => {
+    const app = createApp();
+    app.select("fixTool");
+    app.click(1, 2);
+
+    app.elements.pointSymbol.value = "bowditch";
+    app.submit("pointInfo");
+    assert.match(app.markers[0].icon.className, /navigation-point-symbol-bowditch/);
+    assert.equal(
+        JSON.parse(app.storageValues.get("navi-tools.navigation.v1"))
+            .points[0].fixSymbol,
+        "bowditch"
+    );
+
+    app.elements.pointSymbol.value = "rya";
+    app.submit("pointInfo");
+    assert.match(app.markers[0].icon.className, /navigation-point-symbol-rya/);
+
+    const restored = createApp({ storageValues: app.storageValues });
+    restored.markers[0].fire("click");
+    assert.equal(restored.elements.pointSymbol.value, "rya");
+    assert.match(restored.markers[0].icon.className, /navigation-point-symbol-rya/);
+
+    const legacyState = JSON.parse(
+        app.storageValues.get("navi-tools.navigation.v1")
+    );
+    delete legacyState.points[0].fixSymbol;
+    const legacyStorage = new Map([
+        ["navi-tools.navigation.v1", JSON.stringify(legacyState)]
+    ]);
+    const legacy = createApp({ storageValues: legacyStorage });
+    legacy.markers[0].fire("click");
+    assert.equal(legacy.elements.pointSymbol.value, "standard");
+    assert.equal(
+        legacy.markers[0].icon.className,
+        "navigation-point navigation-point-fix navigation-point-selected"
+    );
+
+    legacyState.points[0].fixSymbol = "unknown";
+    const invalidStorage = new Map([
+        ["navi-tools.navigation.v1", JSON.stringify(legacyState)]
+    ]);
+    const invalid = createApp({ storageValues: invalidStorage });
+    assert.equal(invalid.markers.length, 0);
+    assert.match(invalid.text(), /Navigation data load failed/);
 });
 
 test("DR is enabled for a selected point and creates a named DR leg", () => {
@@ -917,6 +967,7 @@ test("DR is enabled for a selected point and creates a named DR leg", () => {
     assert.equal(app.markers[1].options.draggable, false);
     assert.equal(app.markers[1].options.alt, "DR 1");
     assert.equal(app.markers[1].icon.className, "navigation-point navigation-point-dr navigation-point-selected");
+    assert.equal(app.elements.pointSymbolField.hidden, true);
     assert.equal(app.lines.length, 1);
     assert.equal(app.lines[0].latlngs[0].lat, 0);
     assert.ok(Math.abs(app.lines[0].latlngs[1].lng - 1) < 0.001);

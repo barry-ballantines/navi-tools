@@ -22,7 +22,9 @@ navigation objects.
 ### Navigation tools
 
 - **FIX** — Select FIX, then click the map to place a named fix. Fixes can be
-  moved by dragging or edited in the information panel.
+  moved by dragging or edited in the information panel, including choosing a
+  standard circle, Bowditch Estimated Position square, or RYA Estimated
+  Position triangle symbol.
 - **DR** — Select a FIX or DR, then choose DR and enter a true bearing and
   distance in nautical miles. The resulting dead-reckoning point can start
   another DR leg.

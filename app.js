@@ -297,6 +297,8 @@ const deleteObjectButtons = [
 const pointType = document.getElementById("pointType");
 const pointLabel = document.getElementById("pointLabel");
 const pointPosition = document.getElementById("pointPosition");
+const pointSymbolField = document.getElementById("pointSymbolField");
+const pointSymbol = document.getElementById("pointSymbol");
 const lineInfo = document.getElementById("lineInfo");
 const lineBearing = document.getElementById("lineBearing");
 const lineDistance = document.getElementById("lineDistance");
@@ -482,10 +484,14 @@ compassRose.addEventListener("pointercancel", finishCompassDrag);
 map.on("moveend", updateMagneticVariation);
 const magneticVariationUpdate = updateMagneticVariation();
 function pointIcon(point, selected) {
+    const fixSymbol = point.fixSymbol || "standard";
     return L.divIcon({
         className:
             "navigation-point navigation-point-" +
             point.type.toLowerCase() +
+            (point.type === "FIX" && fixSymbol !== "standard"
+                ? " navigation-point-symbol-" + fixSymbol
+                : "") +
             (selected ? " navigation-point-selected" : ""),
         html:
             '<span class="navigation-point-label">' +
@@ -619,6 +625,8 @@ function showPointInfo(point) {
     pointPosition.value = formatPosition(point.latlng);
     const isFix = point.type === "FIX";
     pointPosition.disabled = !isFix;
+    pointSymbolField.hidden = !isFix;
+    pointSymbol.value = point.fixSymbol || "standard";
 }
 
 function showLineInfo(line) {
@@ -1297,7 +1305,7 @@ map.on("moveend", updateLineAnnotations);
 map.on("zoomend", updateLineAnnotations);
 map.on("resize", updateLineAnnotations);
 
-function createPoint(type, latlng, label, id) {
+function createPoint(type, latlng, label, id, fixSymbol = "standard") {
     const point = {
         id: id || "point-" + nextPointId++,
         type,
@@ -1307,6 +1315,9 @@ function createPoint(type, latlng, label, id) {
         incomingLine: null
     };
     const isFix = type === "FIX";
+    if (isFix) {
+        point.fixSymbol = fixSymbol;
+    }
     point.marker = L.marker(latlng, {
         draggable: isFix,
         bubblingMouseEvents: false,
@@ -1898,7 +1909,8 @@ function serializeNavigationState() {
             type: point.type,
             label: point.label,
             lat: point.latlng.lat,
-            lng: point.latlng.lng
+            lng: point.latlng.lng,
+            ...(point.type === "FIX" ? { fixSymbol: point.fixSymbol } : {})
         })),
         lines: navigationLines.map(line => ({
             id: line.id,
@@ -2001,6 +2013,9 @@ function validateStoredNavigationState(state) {
             !pointIdMatch ||
             pointsById.has(point.id) ||
             !["FIX", "DR"].includes(point.type) ||
+            (point.fixSymbol !== undefined &&
+                (point.type !== "FIX" ||
+                    !["standard", "bowditch", "rya"].includes(point.fixSymbol))) ||
             typeof point.label !== "string" ||
             !point.label.trim() ||
             !Number.isFinite(point.lat) ||
@@ -2210,7 +2225,13 @@ function rebuildNavigationState(state) {
             .forEach(point => {
                 restoredPoints.set(
                     point.id,
-                    createPoint("FIX", { lat: point.lat, lng: point.lng }, point.label, point.id)
+                    createPoint(
+                        "FIX",
+                        { lat: point.lat, lng: point.lng },
+                        point.label,
+                        point.id,
+                        point.fixSymbol || "standard"
+                    )
                 );
             });
 
@@ -2502,9 +2523,17 @@ function applyPointEdits(event) {
             "Enter a label and position in the format N 54° 10.12' - E 10° 12.34'.";
         return;
     }
+    if (
+        selectedObject.type === "FIX" &&
+        !["standard", "bowditch", "rya"].includes(pointSymbol.value)
+    ) {
+        infoMessage.textContent = "Choose a valid FIX symbol.";
+        return;
+    }
 
     selectedObject.label = label;
     if (selectedObject.type === "FIX") {
+        selectedObject.fixSymbol = pointSymbol.value;
         selectedObject.latlng = position;
         selectedObject.marker.setLatLng(selectedObject.latlng);
         navigationLines
