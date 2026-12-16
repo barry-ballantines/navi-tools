@@ -1,6 +1,7 @@
 const navigationStorageKey = "navi-tools.navigation.v1";
 const visibilityStorageKey = "navi-tools.visibility.v1";
 const viewportStorageKey = "navi-tools.viewport.v1";
+const fixSymbolValues = ["circle", "square", "triangle"];
 const defaultMapCenter = [54.0, 10.0];
 const defaultMapZoom = 6;
 let initialMapView = {
@@ -484,12 +485,12 @@ compassRose.addEventListener("pointercancel", finishCompassDrag);
 map.on("moveend", updateMagneticVariation);
 const magneticVariationUpdate = updateMagneticVariation();
 function pointIcon(point, selected) {
-    const fixSymbol = point.fixSymbol || "standard";
+    const fixSymbol = normalizeFixSymbol(point.fixSymbol);
     return L.divIcon({
         className:
             "navigation-point navigation-point-" +
             point.type.toLowerCase() +
-            (point.type === "FIX" && fixSymbol !== "standard"
+            (point.type === "FIX" && fixSymbol !== "circle"
                 ? " navigation-point-symbol-" + fixSymbol
                 : "") +
             (selected ? " navigation-point-selected" : ""),
@@ -502,6 +503,10 @@ function pointIcon(point, selected) {
         iconSize: [22, 22],
         iconAnchor: [11, 11]
     });
+}
+
+function normalizeFixSymbol(fixSymbol) {
+    return fixSymbolValues.includes(fixSymbol) ? fixSymbol : "circle";
 }
 
 function escapeHtml(value) {
@@ -626,7 +631,7 @@ function showPointInfo(point) {
     const isFix = point.type === "FIX";
     pointPosition.disabled = !isFix;
     pointSymbolField.hidden = !isFix;
-    pointSymbol.value = point.fixSymbol || "standard";
+    pointSymbol.value = normalizeFixSymbol(point.fixSymbol);
 }
 
 function showLineInfo(line) {
@@ -1305,7 +1310,7 @@ map.on("moveend", updateLineAnnotations);
 map.on("zoomend", updateLineAnnotations);
 map.on("resize", updateLineAnnotations);
 
-function createPoint(type, latlng, label, id, fixSymbol = "standard") {
+function createPoint(type, latlng, label, id, fixSymbol = "circle") {
     const point = {
         id: id || "point-" + nextPointId++,
         type,
@@ -1316,7 +1321,7 @@ function createPoint(type, latlng, label, id, fixSymbol = "standard") {
     };
     const isFix = type === "FIX";
     if (isFix) {
-        point.fixSymbol = fixSymbol;
+        point.fixSymbol = normalizeFixSymbol(fixSymbol);
     }
     point.marker = L.marker(latlng, {
         draggable: isFix,
@@ -2013,9 +2018,7 @@ function validateStoredNavigationState(state) {
             !pointIdMatch ||
             pointsById.has(point.id) ||
             !["FIX", "DR"].includes(point.type) ||
-            (point.fixSymbol !== undefined &&
-                (point.type !== "FIX" ||
-                    !["standard", "bowditch", "rya"].includes(point.fixSymbol))) ||
+            (point.fixSymbol !== undefined && point.type !== "FIX") ||
             typeof point.label !== "string" ||
             !point.label.trim() ||
             !Number.isFinite(point.lat) ||
@@ -2230,7 +2233,7 @@ function rebuildNavigationState(state) {
                         { lat: point.lat, lng: point.lng },
                         point.label,
                         point.id,
-                        point.fixSymbol || "standard"
+                        point.fixSymbol
                     )
                 );
             });
@@ -2525,7 +2528,7 @@ function applyPointEdits(event) {
     }
     if (
         selectedObject.type === "FIX" &&
-        !["standard", "bowditch", "rya"].includes(pointSymbol.value)
+        !fixSymbolValues.includes(pointSymbol.value)
     ) {
         infoMessage.textContent = "Choose a valid FIX symbol.";
         return;

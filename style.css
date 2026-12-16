@@ -123,15 +123,15 @@ body {
     cursor: grabbing;
 }
 
-.navigation-point-symbol-bowditch {
+.navigation-point-symbol-square {
     border-radius: 0;
 }
 
-.navigation-point-symbol-rya {
+.navigation-point-symbol-triangle {
     border: 0;
 }
 
-.navigation-point-symbol-rya::before {
+.navigation-point-symbol-triangle::before {
     position: absolute;
     inset: 0;
     transform: translateY(-3.333333px);
