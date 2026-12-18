@@ -94,9 +94,13 @@
 <dialog id="visibilityDialog" aria-labelledby="visibilityDialogTitle">
     <div class="visibility-dialog-content">
         <div class="visibility-dialog-header">
-            <h2 id="visibilityDialogTitle">Celestial navigation visibility</h2>
+            <h2 id="visibilityDialogTitle">Map visibility</h2>
             <button id="visibilityClose" type="button" aria-label="Close dialog">×</button>
         </div>
+        <label class="visibility-toggle">
+            <input id="visibilityPointPositions" type="checkbox" checked>
+            Show point positions (latitude/longitude)
+        </label>
         <label class="visibility-toggle">
             <input id="visibilityAll" type="checkbox">
             Show all celestial fixes and attached intercepts

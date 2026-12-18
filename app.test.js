@@ -77,7 +77,8 @@ function createApp(options = {}) {
             "fixTool", "drTool", "gcrTool", "brgToTool", "intTool", "clearTool",
             "ioTool", "ioDialog", "ioClose", "ioText", "ioMessage", "ioFile",
             "ioUpload", "ioDownload", "ioActivate",
-            "visibilityDialog", "visibilityClose", "visibilityAll",
+            "visibilityDialog", "visibilityClose", "visibilityPointPositions",
+            "visibilityAll",
             "visibilityItems", "visibilityMessage",
             "pointInfo", "pointType", "pointLabel", "pointPosition",
             "deleteObject", "deleteLineObject", "deleteInterceptObject",
@@ -667,7 +668,8 @@ test("celestial visibility hides a fix and its intercepts, then restores prefere
         JSON.parse(app.storageValues.get("navi-tools.visibility.v1")),
         {
             version: 1,
-            hiddenCelestialFixIds: ["point-1"]
+            hiddenCelestialFixIds: ["point-1"],
+            showPointPositions: true
         }
     );
 
@@ -684,6 +686,33 @@ test("celestial visibility hides a fix and its intercepts, then restores prefere
     restored.changeAllVisibility(true);
     assert.equal(restored.activeMarkers.length, 2);
     assert.equal(restored.lines.every(line => restored.layers.has(line)), true);
+});
+
+test("point position visibility is first and persists across reloads", () => {
+    const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+    assert.ok(
+        html.indexOf('id="visibilityPointPositions"') <
+        html.indexOf('id="visibilityAll"')
+    );
+
+    const app = createApp();
+    app.select("fixTool");
+    app.click(12.5, -34.25);
+    assert.match(app.markers[0].icon.html, /navigation-point-position/);
+
+    app.elements.visibilityPointPositions.checked = false;
+    app.elements.visibilityPointPositions.listeners.change();
+    assert.doesNotMatch(app.markers[0].icon.html, /navigation-point-position/);
+    assert.match(app.markers[0].icon.html, /FIX 1/);
+    assert.equal(
+        JSON.parse(app.storageValues.get("navi-tools.visibility.v1"))
+            .showPointPositions,
+        false
+    );
+
+    const restored = createApp({ storageValues: app.storageValues });
+    assert.equal(restored.elements.visibilityPointPositions.checked, false);
+    assert.doesNotMatch(restored.markers[0].icon.html, /navigation-point-position/);
 });
 
 test("hiding a celestial fix hides its sight and clears selection in its DR graph", () => {

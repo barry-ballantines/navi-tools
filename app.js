@@ -255,8 +255,8 @@ layersControl.onAdd = function(controlMap) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "celestial-visibility-button";
-    button.title = "Configure celestial navigation visibility";
-    button.setAttribute("aria-label", "Configure celestial navigation visibility");
+    button.title = "Configure map visibility";
+    button.setAttribute("aria-label", "Configure map visibility");
     button.textContent = "Visibility";
     button.addEventListener("click", openVisibilityDialog);
     layersList.appendChild(button);
@@ -279,6 +279,7 @@ let nextPointId = 1;
 let nextLineId = 1;
 let isRestoringNavigationState = false;
 let hiddenCelestialFixIds = new Set();
+let showPointPositions = true;
 let visibilityCheckboxes = new Map();
 
 const infoMessage = document.getElementById("infoMessage");
@@ -322,6 +323,8 @@ const interceptBearing = document.getElementById("interceptBearing");
 const interceptDistance = document.getElementById("interceptDistance");
 const visibilityDialog = document.getElementById("visibilityDialog");
 const visibilityClose = document.getElementById("visibilityClose");
+const visibilityPointPositions =
+    document.getElementById("visibilityPointPositions");
 const visibilityAll = document.getElementById("visibilityAll");
 const visibilityItems = document.getElementById("visibilityItems");
 const visibilityMessage = document.getElementById("visibilityMessage");
@@ -490,9 +493,12 @@ function pointIcon(point, selected) {
         html:
             '<span class="navigation-point-label">' +
             escapeHtml(point.label) +
-            '</span><span class="navigation-point-position">' +
-            formatMapPosition(point.latlng) +
-            "</span>",
+            "</span>" +
+            (showPointPositions
+                ? '<span class="navigation-point-position">' +
+                    formatMapPosition(point.latlng) +
+                    "</span>"
+                : ""),
         iconSize: [22, 22],
         iconAnchor: [11, 11]
     });
@@ -706,7 +712,8 @@ function persistCelestialVisibility() {
             visibilityStorageKey,
             JSON.stringify({
                 version: 1,
-                hiddenCelestialFixIds: Array.from(hiddenCelestialFixIds)
+                hiddenCelestialFixIds: Array.from(hiddenCelestialFixIds),
+                showPointPositions
             })
         );
     } catch (error) {
@@ -735,15 +742,28 @@ function loadCelestialVisibility() {
             !state ||
             state.version !== 1 ||
             !validIdList(state.hiddenCelestialFixIds) ||
+            (state.showPointPositions !== undefined &&
+                typeof state.showPointPositions !== "boolean") ||
             (state.hiddenInterceptIds !== undefined &&
                 !validIdList(state.hiddenInterceptIds))
         ) {
             throw new Error("Saved visibility settings are invalid");
         }
         hiddenCelestialFixIds = new Set(state.hiddenCelestialFixIds);
+        showPointPositions = state.showPointPositions !== false;
+        visibilityPointPositions.checked = showPointPositions;
     } catch (error) {
         showStorageError("load visibility", error);
     }
+}
+
+function setPointPositionsVisibility(visible) {
+    showPointPositions = visible;
+    visibilityPointPositions.checked = visible;
+    points.forEach(point =>
+        point.marker.setIcon(pointIcon(point, point === selectedObject))
+    );
+    persistCelestialVisibility();
 }
 
 function setLayerVisibility(layer, visible) {
@@ -858,6 +878,9 @@ function setAllCelestialVisibility(visible) {
 
 visibilityAll.addEventListener("change", () =>
     setAllCelestialVisibility(visibilityAll.checked)
+);
+visibilityPointPositions.addEventListener("change", () =>
+    setPointPositionsVisibility(visibilityPointPositions.checked)
 );
 visibilityClose.onclick = () => visibilityDialog.close();
 
@@ -2968,6 +2991,8 @@ document.getElementById("clearTool").onclick = () => {
     }
     clearNavigationGraph();
     hiddenCelestialFixIds.clear();
+    showPointPositions = true;
+    visibilityPointPositions.checked = true;
     renderVisibilityOptions();
     try {
         window.localStorage.removeItem(navigationStorageKey);
