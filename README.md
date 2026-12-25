@@ -37,6 +37,10 @@ navigation objects.
   star name, zenith bearing, and signed intercept distance: positive is
   **TOWARDS**, negative is **AWAY**. The map shows the sight and its line of
   position (LOP).
+- **Calc EP** — Select a DR and choose Calc EP to calculate a FIX using selected
+  celestial LOPs. The robust Huber least-squares fit uses the DR as its local
+  origin; adjust the Huber cutoff (default 1 nm) to control outlier resistance.
+  At least two non-parallel LOPs are required.
 
 Select points or lines to view their details. FIX positions and labels, line
 bearing and distance, and INT sight data can be edited in the information panel.
