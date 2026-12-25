@@ -17,6 +17,25 @@ function distanceInNM(first, second) {
     return 2 * 6371000 * Math.asin(Math.sqrt(haversine)) / 1852;
 }
 
+function destinationPosition(start, bearingDegrees, distanceNM) {
+    const angularDistance = distanceNM * 1852 / 6371000;
+    const bearing = bearingDegrees * Math.PI / 180;
+    const latitude1 = start.lat * Math.PI / 180;
+    const longitude1 = start.lng * Math.PI / 180;
+    const latitude2 = Math.asin(
+        Math.sin(latitude1) * Math.cos(angularDistance) +
+        Math.cos(latitude1) * Math.sin(angularDistance) * Math.cos(bearing)
+    );
+    const longitude2 = longitude1 + Math.atan2(
+        Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latitude1),
+        Math.cos(angularDistance) - Math.sin(latitude1) * Math.sin(latitude2)
+    );
+    return {
+        lat: latitude2 * 180 / Math.PI,
+        lng: (longitude2 * 180 / Math.PI + 540) % 360 - 180
+    };
+}
+
 function createApp(options = {}) {
     const eventHandlers = {};
     let nextElementId = 1;
@@ -74,7 +93,10 @@ function createApp(options = {}) {
     const elements = Object.fromEntries(
         [
             "info", "infoClose", "infoMessage", "menuToggle", "toolbarActions",
-            "fixTool", "drTool", "gcrTool", "brgToTool", "intTool", "clearTool",
+            "fixTool", "drTool", "gcrTool", "brgToTool", "intTool", "epTool",
+            "clearTool",
+            "epDialog", "epForm", "epClose", "epCancel", "epLopItems",
+            "epHuberCutoff", "epMessage", "epCalculate",
             "ioTool", "ioDialog", "ioClose", "ioText", "ioMessage", "ioFile",
             "ioUpload", "ioDownload", "ioActivate",
             "visibilityDialog", "visibilityClose", "visibilityPointPositions",
@@ -111,6 +133,7 @@ function createApp(options = {}) {
     elements.gcrTool.disabled = true;
     elements.brgToTool.disabled = true;
     elements.intTool.disabled = true;
+    elements.epTool.disabled = true;
     const layers = new Set();
     const markers = [];
     const lines = [];
@@ -1006,6 +1029,153 @@ test("DR is enabled for a selected point and creates a named DR leg", () => {
     assert.ok(Math.abs(app.lines[0].latlngs[1].lng - 1) < 0.001);
     assert.equal(app.elements.pointLabel.value, "DR 1");
     assert.equal(app.elements.drTool.disabled, false);
+});
+
+test("Calc EP is available only for DR points", () => {
+    const app = createApp();
+    assert.equal(app.elements.epTool.disabled, true);
+
+    app.select("fixTool");
+    app.click(0, 0);
+    assert.equal(app.elements.epTool.disabled, true);
+    app.select("drTool");
+    app.elements.drBearing.value = "90";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+    assert.equal(app.elements.epTool.disabled, false);
+
+    app.markers[0].fire("click");
+    assert.equal(app.elements.epTool.disabled, true);
+});
+
+test("Calc EP robustly fits selected celestial LOPs and persists a new FIX", () => {
+    const app = createApp();
+    const target = { lat: 0, lng: 0 };
+    const addSight = (name, lopCenter, bearing) => {
+        const apPosition = destinationPosition(
+            lopCenter,
+            (bearing + 180) % 360,
+            10
+        );
+        app.select("fixTool");
+        app.click(apPosition.lat, apPosition.lng);
+        app.select("intTool");
+        app.elements.intName.value = name;
+        app.elements.intBearing.value = String(bearing);
+        app.elements.intDistance.value = "10";
+        app.submit("intForm");
+    };
+
+    addSight("Northbound 1", target, 0);
+    addSight("Eastbound 1", target, 90);
+    addSight("Southbound 1", target, 180);
+    addSight("Westbound 1", target, 270);
+    addSight("Outlier", destinationPosition(target, 0, 30), 0);
+
+    app.select("fixTool");
+    app.click(target.lat, target.lng);
+    app.select("drTool");
+    app.elements.drBearing.value = "180";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+
+    const drPoint = app.markers[app.markers.length - 1];
+    assert.equal(app.elements.epTool.disabled, false);
+    app.select("epTool");
+    assert.equal(app.elements.epDialog.open, true);
+    assert.equal(app.elements.epLopItems.children.length, 5);
+    const lopChoices = app.elements.epLopItems.children;
+    assert.deepEqual(
+        lopChoices.map(item => item.children[1].textContent),
+        ["Outlier", "Westbound 1", "Southbound 1", "Eastbound 1", "Northbound 1"]
+    );
+    assert.equal(
+        lopChoices.every(item => !item.children[0].checked),
+        true
+    );
+    assert.equal(app.elements.epHuberCutoff.value, "1");
+    app.elements.epHuberCutoff.value = "0.5";
+    lopChoices.forEach(item => {
+        item.children[0].checked = true;
+    });
+    app.submit("epForm");
+
+    assert.equal(app.elements.epDialog.open, false);
+    assert.equal(app.markers.length, 8);
+    const epPoint = app.markers[app.markers.length - 1];
+    assert.equal(epPoint.options.alt, "FIX 7");
+    assert.equal(epPoint.options.draggable, true);
+    assert.ok(distanceInNM(epPoint.getLatLng(), target) < 1);
+    assert.equal(app.elements.pointLabel.value, "FIX 7");
+    const saved = JSON.parse(
+        app.storageValues.get("navi-tools.navigation.v1")
+    );
+    assert.equal(saved.points.filter(point => point.type === "FIX").length, 7);
+    assert.deepEqual(
+        [saved.points[saved.points.length - 1].lat,
+            saved.points[saved.points.length - 1].lng],
+        [epPoint.getLatLng().lat, epPoint.getLatLng().lng]
+    );
+
+    const restored = createApp({ storageValues: app.storageValues });
+    assert.equal(restored.markers.length, 8);
+    assert.equal(
+        restored.markers.find(marker => marker.options.alt === "FIX 7")
+            .options.alt,
+        "FIX 7"
+    );
+});
+
+test("Calc EP respects selected LOPs and reports parallel lines", () => {
+    const app = createApp();
+    const addSight = (name, latitude) => {
+        app.select("fixTool");
+        app.click(latitude, 0);
+        app.select("intTool");
+        app.elements.intName.value = name;
+        app.elements.intBearing.value = "0";
+        app.elements.intDistance.value = "5";
+        app.submit("intForm");
+    };
+    addSight("First", 0);
+    addSight("Second", 1);
+    app.select("fixTool");
+    app.click(0, 1);
+    app.select("intTool");
+    app.elements.intName.value = "Perpendicular";
+    app.elements.intBearing.value = "90";
+    app.elements.intDistance.value = "5";
+    app.submit("intForm");
+
+    app.select("fixTool");
+    app.click(0, 0);
+    app.select("drTool");
+    app.elements.drBearing.value = "90";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+    const pointCount = app.markers.length;
+
+    app.select("epTool");
+    const choiceForName = name => {
+        const item = app.elements.epLopItems.children.find(
+            candidate => candidate.children[1].textContent === name
+        );
+        return item.children[0];
+    };
+    choiceForName("First").checked = true;
+    choiceForName("Second").checked = true;
+    choiceForName("Perpendicular").checked = false;
+    app.submit("epForm");
+    assert.match(app.elements.epMessage.textContent, /parallel/);
+    assert.equal(app.markers.length, pointCount);
+    assert.equal(app.elements.epDialog.open, true);
+
+    choiceForName("Perpendicular").checked = true;
+    choiceForName("Second").checked = false;
+    app.submit("epForm");
+    assert.equal(app.elements.epDialog.open, false);
+    assert.equal(app.markers.length, pointCount + 1);
+    assert.equal(app.markers[app.markers.length - 1].options.draggable, true);
 });
 
 test("GCR and INT are available from a selected DR point", () => {

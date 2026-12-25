@@ -63,10 +63,30 @@
         <button id="gcrTool" title="Create a Great Circle Route from the selected FIX" disabled>GCR</button>
         <button id="brgToTool" title="Create a bearing line to the selected FIX" disabled>BRG TO</button>
         <button id="intTool" title="Plot a celestial intercept from the selected FIX" disabled>INT</button>
+        <button id="epTool" title="Calculate an EP from the selected DR and LOPs" disabled>Calc EP</button>
         <button id="clearTool" title="Delete all navigation points and routes">Clear</button>
         <button id="ioTool" title="View, upload, or download navigation data">IN/OUT</button>
     </div>
 </div>
+
+<dialog id="epDialog" aria-labelledby="epDialogTitle">
+    <form id="epForm" class="ep-dialog-content">
+        <div class="ep-dialog-header">
+            <h2 id="epDialogTitle">Calculate estimated position</h2>
+            <button id="epClose" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <p>Choose the lines of position to use for the selected DR.</p>
+        <div id="epLopItems" class="ep-lop-items"></div>
+        <label for="epHuberCutoff">Huber cutoff (nm)
+            <input id="epHuberCutoff" type="number" min="0.01" max="1000" step="any" value="1" required>
+        </label>
+        <div id="epMessage" role="status" aria-live="polite"></div>
+        <div class="ep-dialog-actions">
+            <button id="epCalculate" type="submit">Calculate EP</button>
+            <button id="epCancel" type="button">Cancel</button>
+        </div>
+    </form>
+</dialog>
 
 <dialog id="ioDialog" aria-labelledby="ioDialogTitle">
     <div class="io-dialog-content">
@@ -126,6 +146,7 @@
             <li>Select a FIX, then GCR to create a Great Circle Route</li>
             <li>Select a FIX, then BRG TO to enter a true bearing</li>
             <li>Select a FIX, then INT to plot a celestial intercept</li>
+            <li>Select a DR, then Calc EP to calculate a fix from selected LOPs</li>
         </ul>
         Click an object and press Delete to remove it   
     </div>
