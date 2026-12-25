@@ -1084,14 +1084,20 @@ test("Calc EP robustly fits selected celestial LOPs and persists a new FIX", () 
     app.select("epTool");
     assert.equal(app.elements.epDialog.open, true);
     assert.equal(app.elements.epLopItems.children.length, 5);
+    const lopChoices = app.elements.epLopItems.children;
+    assert.deepEqual(
+        lopChoices.map(item => item.children[1].textContent),
+        ["Outlier", "Westbound 1", "Southbound 1", "Eastbound 1", "Northbound 1"]
+    );
     assert.equal(
-        app.elements.epLopItems.children.every(
-            item => item.children[0].checked
-        ),
+        lopChoices.every(item => !item.children[0].checked),
         true
     );
     assert.equal(app.elements.epHuberCutoff.value, "1");
     app.elements.epHuberCutoff.value = "0.5";
+    lopChoices.forEach(item => {
+        item.children[0].checked = true;
+    });
     app.submit("epForm");
 
     assert.equal(app.elements.epDialog.open, false);
@@ -1150,17 +1156,22 @@ test("Calc EP respects selected LOPs and reports parallel lines", () => {
     const pointCount = app.markers.length;
 
     app.select("epTool");
-    const lopChoices = app.elements.epLopItems.children.map(
-        item => item.children[0]
-    );
-    lopChoices[2].checked = false;
+    const choiceForName = name => {
+        const item = app.elements.epLopItems.children.find(
+            candidate => candidate.children[1].textContent === name
+        );
+        return item.children[0];
+    };
+    choiceForName("First").checked = true;
+    choiceForName("Second").checked = true;
+    choiceForName("Perpendicular").checked = false;
     app.submit("epForm");
     assert.match(app.elements.epMessage.textContent, /parallel/);
     assert.equal(app.markers.length, pointCount);
     assert.equal(app.elements.epDialog.open, true);
 
-    lopChoices[2].checked = true;
-    lopChoices[1].checked = false;
+    choiceForName("Perpendicular").checked = true;
+    choiceForName("Second").checked = false;
     app.submit("epForm");
     assert.equal(app.elements.epDialog.open, false);
     assert.equal(app.markers.length, pointCount + 1);

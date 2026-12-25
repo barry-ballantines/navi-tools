@@ -2596,24 +2596,15 @@ function openEpDialog() {
 
     epLopItems.replaceChildren();
     epLopCheckboxes = new Map();
-    intercepts.forEach(intercept => {
+    intercepts.slice().reverse().forEach(intercept => {
         const label = document.createElement("label");
         label.className = "ep-lop-item";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
-        checkbox.checked = true;
+        checkbox.checked = false;
         checkbox.value = intercept.id;
         const description = document.createElement("span");
-        description.textContent =
-            intercept.starName +
-            " - " +
-            intercept.apPoint.label +
-            ", " +
-            formatTrueHeading(intercept.bearing) +
-            ", " +
-            Math.abs(intercept.interceptNM).toFixed(1) +
-            " nm " +
-            (intercept.interceptNM < 0 ? "AWAY" : "TOWARDS");
+        description.textContent = intercept.starName;
         label.appendChild(checkbox);
         label.appendChild(description);
         epLopItems.appendChild(label);
