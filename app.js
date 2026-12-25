@@ -308,6 +308,7 @@ const drButton = document.getElementById("drTool");
 const gcrButton = document.getElementById("gcrTool");
 const brgToButton = document.getElementById("brgToTool");
 const interceptButton = document.getElementById("intTool");
+const epButton = document.getElementById("epTool");
 const drPopup = document.getElementById("drPopup");
 const drForm = document.getElementById("drForm");
 const drStartLabel = document.getElementById("drStartLabel");
@@ -338,6 +339,14 @@ const intName = document.getElementById("intName");
 const intBearing = document.getElementById("intBearing");
 const intDistance = document.getElementById("intDistance");
 const intError = document.getElementById("intError");
+const epDialog = document.getElementById("epDialog");
+const epForm = document.getElementById("epForm");
+const epClose = document.getElementById("epClose");
+const epCancel = document.getElementById("epCancel");
+const epLopItems = document.getElementById("epLopItems");
+const epHuberCutoff = document.getElementById("epHuberCutoff");
+const epMessage = document.getElementById("epMessage");
+let epLopCheckboxes = new Map();
 const compassRose = document.querySelector(".compass-rose");
 const magneticCompassRose = document.getElementById("magCompassRose");
 const magneticVariationText = document.getElementById("magCompassTextTop");
@@ -929,6 +938,10 @@ function updateSelectionStyle() {
     interceptButton.disabled =
         !selectedObject ||
         !points.includes(selectedObject);
+    epButton.disabled =
+        !selectedObject ||
+        !points.includes(selectedObject) ||
+        selectedObject.type !== "DR";
 }
 
 function setLineSelected(layer, selected) {
@@ -1227,6 +1240,94 @@ function distanceNMBetween(first, second) {
         Math.cos(latitude1) * Math.cos(latitude2) *
         Math.sin(longitudeDifference / 2) ** 2;
     return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, haversine))) / 1852;
+}
+
+function positionInLocalCoordinates(origin, position) {
+    const distance = distanceNMBetween(origin, position);
+    if (distance < 1e-12) {
+        return [0, 0];
+    }
+    const bearing = initialBearingBetween(origin, position) * Math.PI / 180;
+    return [distance * Math.sin(bearing), distance * Math.cos(bearing)];
+}
+
+function calculateRobustEp(drPoint, lopLines, huberCutoffNM) {
+    const observations = lopLines.map(intercept => {
+        const lopCenter = destinationPoint(
+            intercept.apPoint.latlng,
+            (intercept.bearing +
+                (intercept.interceptNM < 0 ? 180 : 0)) % 360,
+            Math.abs(intercept.interceptNM)
+        );
+        const [centerEast, centerNorth] =
+            positionInLocalCoordinates(drPoint.latlng, lopCenter);
+        const bearing = intercept.bearing * Math.PI / 180;
+        const normalEast = Math.sin(bearing);
+        const normalNorth = Math.cos(bearing);
+        return {
+            normalEast,
+            normalNorth,
+            offset: normalEast * centerEast + normalNorth * centerNorth
+        };
+    });
+    let east = 0;
+    let north = 0;
+    let converged = false;
+
+    for (let iteration = 0; iteration < 200; iteration += 1) {
+        let eastEast = 0;
+        let eastNorth = 0;
+        let northNorth = 0;
+        let eastOffset = 0;
+        let northOffset = 0;
+
+        observations.forEach(observation => {
+            const residual =
+                observation.normalEast * east +
+                observation.normalNorth * north -
+                observation.offset;
+            const weight = Math.abs(residual) <= huberCutoffNM
+                ? 1
+                : huberCutoffNM / Math.abs(residual);
+            eastEast += weight * observation.normalEast ** 2;
+            eastNorth += weight * observation.normalEast * observation.normalNorth;
+            northNorth += weight * observation.normalNorth ** 2;
+            eastOffset += weight * observation.normalEast * observation.offset;
+            northOffset += weight * observation.normalNorth * observation.offset;
+        });
+
+        const determinant = eastEast * northNorth - eastNorth ** 2;
+        const trace = eastEast + northNorth;
+        if (
+            !Number.isFinite(determinant) ||
+            determinant <= 1e-10 * trace ** 2
+        ) {
+            throw new Error(
+                "The selected LOPs are parallel or too close to parallel."
+            );
+        }
+        const nextEast =
+            (eastOffset * northNorth - northOffset * eastNorth) / determinant;
+        const nextNorth =
+            (northOffset * eastEast - eastOffset * eastNorth) / determinant;
+        if (!Number.isFinite(nextEast) || !Number.isFinite(nextNorth)) {
+            throw new Error("The EP calculation did not produce a valid position.");
+        }
+        const change = Math.hypot(nextEast - east, nextNorth - north);
+        east = nextEast;
+        north = nextNorth;
+        if (change <= 1e-8 * Math.max(1, Math.hypot(east, north))) {
+            converged = true;
+            break;
+        }
+    }
+
+    if (!converged) {
+        throw new Error("The robust EP calculation did not converge.");
+    }
+    const distanceNM = Math.hypot(east, north);
+    const bearing = (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+    return destinationPoint(drPoint.latlng, bearing, distanceNM);
 }
 
 function updateBearingLine(line, updateLabels = true) {
@@ -2226,6 +2327,7 @@ function clearNavigationGraph() {
     drPopup.hidden = true;
     brgToPopup.hidden = true;
     intPopup.hidden = true;
+    epDialog.close();
     pointInfo.hidden = true;
     lineInfo.hidden = true;
     interceptInfo.hidden = true;
@@ -2482,6 +2584,53 @@ function openDrPopup() {
     drError.textContent = "";
     drPopup.hidden = false;
     drBearing.focus();
+}
+
+function openEpDialog() {
+    if (
+        !points.includes(selectedObject) ||
+        selectedObject.type !== "DR"
+    ) {
+        return;
+    }
+
+    epLopItems.replaceChildren();
+    epLopCheckboxes = new Map();
+    intercepts.forEach(intercept => {
+        const label = document.createElement("label");
+        label.className = "ep-lop-item";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = true;
+        checkbox.value = intercept.id;
+        const description = document.createElement("span");
+        description.textContent =
+            intercept.starName +
+            " - " +
+            intercept.apPoint.label +
+            ", " +
+            formatTrueHeading(intercept.bearing) +
+            ", " +
+            Math.abs(intercept.interceptNM).toFixed(1) +
+            " nm " +
+            (intercept.interceptNM < 0 ? "AWAY" : "TOWARDS");
+        label.appendChild(checkbox);
+        label.appendChild(description);
+        epLopItems.appendChild(label);
+        epLopCheckboxes.set(intercept.id, checkbox);
+    });
+    epHuberCutoff.value = "1";
+    epMessage.textContent = intercepts.length < 2
+        ? "At least two LOPs are needed to calculate an EP."
+        : "";
+    activateButton("epTool");
+    epDialog.showModal();
+}
+
+function closeEpDialog() {
+    epDialog.close();
+    epMessage.textContent = "";
+    activateButton(null);
 }
 
 function closeDrPopup() {
@@ -2929,9 +3078,12 @@ gcrButton.onclick = () => {
 };
 brgToButton.onclick = openBearingPopup;
 interceptButton.onclick = openInterceptPopup;
+epButton.onclick = openEpDialog;
 document.getElementById("drCancel").onclick = closeDrPopup;
 document.getElementById("brgToCancel").onclick = closeBearingPopup;
 document.getElementById("intCancel").onclick = closeInterceptPopup;
+epClose.onclick = closeEpDialog;
+epCancel.onclick = closeEpDialog;
 drPopup.addEventListener("click", event => event.stopPropagation());
 brgToPopup.addEventListener("click", event => event.stopPropagation());
 intPopup.addEventListener("click", event => event.stopPropagation());
@@ -3007,6 +3159,50 @@ intForm.addEventListener("submit", event => {
         distance
     );
     selectObject(intercept);
+    persistNavigationState();
+});
+
+epForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const drPoint = selectedObject;
+    const selectedLops = intercepts.filter(intercept =>
+        epLopCheckboxes.get(intercept.id) &&
+        epLopCheckboxes.get(intercept.id).checked
+    );
+    const huberCutoffNM = Number(epHuberCutoff.value);
+    if (
+        !points.includes(drPoint) ||
+        drPoint.type !== "DR" ||
+        selectedLops.length < 2
+    ) {
+        epMessage.textContent =
+            "Select a DR point and at least two LOPs to calculate an EP.";
+        return;
+    }
+    if (
+        epHuberCutoff.value.trim() === "" ||
+        !Number.isFinite(huberCutoffNM) ||
+        huberCutoffNM < 0.01 ||
+        huberCutoffNM > 1000
+    ) {
+        epMessage.textContent =
+            "Enter a Huber cutoff from 0.01 to 1000 nm.";
+        return;
+    }
+
+    let position;
+    try {
+        position = calculateRobustEp(drPoint, selectedLops, huberCutoffNM);
+    } catch (error) {
+        epMessage.textContent = error && error.message
+            ? error.message
+            : "The EP calculation failed.";
+        return;
+    }
+
+    closeEpDialog();
+    const epPoint = createPoint("FIX", position, "FIX " + nextFixNumber++);
+    selectObject(epPoint);
     persistNavigationState();
 });
 

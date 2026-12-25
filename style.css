@@ -464,6 +464,78 @@ button:hover {
     background: #ececec;
 }
 
+dialog#epDialog {
+    width: min(440px, calc(100vw - 48px));
+    max-width: 440px;
+    max-height: calc(100vh - 48px);
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+}
+
+#epDialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.ep-dialog-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+}
+
+.ep-dialog-header,
+.ep-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ep-dialog-header h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.ep-dialog-header button {
+    padding: 2px 8px;
+    border: 0;
+    background: transparent;
+    font-size: 22px;
+}
+
+.ep-dialog-content p {
+    margin: 0;
+}
+
+.ep-lop-items {
+    display: grid;
+    gap: 8px;
+    max-height: min(45vh, 320px);
+    overflow-y: auto;
+}
+
+.ep-lop-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ep-lop-item input {
+    margin: 0;
+}
+
+#epHuberCutoff {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+#epMessage {
+    min-height: 1em;
+    color: #333;
+    font-size: 13px;
+}
+
 dialog#ioDialog {
     width: min(680px, calc(100vw - 48px));
     max-width: 680px;
