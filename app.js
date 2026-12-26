@@ -279,6 +279,7 @@ let nextDrNumber = 1;
 let nextPointId = 1;
 let nextLineId = 1;
 let isRestoringNavigationState = false;
+let epCalculationSettings = new Map();
 let hiddenCelestialFixIds = new Set();
 let showPointPositions = true;
 let visibilityCheckboxes = new Map();
@@ -2076,6 +2077,14 @@ function serializeNavigationState() {
             lopPositiveNM: intercept.lopPositiveNM,
             lopNegativeNM: intercept.lopNegativeNM
         })),
+        epCalculations: Array.from(
+            epCalculationSettings,
+            ([drPointId, settings]) => ({
+                drPointId,
+                selectedLopIds: settings.selectedLopIds.slice(),
+                huberCutoffNM: settings.huberCutoffNM
+            })
+        ),
         greatCircleRoutes: greatCircleRoutes.map(route => ({
             id: route.id,
             startPointId: route.startPoint.id,
@@ -2133,6 +2142,8 @@ function validateStoredNavigationState(state) {
             !Array.isArray(state.intercepts)) ||
         (state.greatCircleRoutes !== undefined &&
             !Array.isArray(state.greatCircleRoutes)) ||
+        (state.epCalculations !== undefined &&
+            !Array.isArray(state.epCalculations)) ||
         !Number.isInteger(state.nextFixNumber) ||
         state.nextFixNumber < 1 ||
         !Number.isInteger(state.nextDrNumber) ||
@@ -2262,6 +2273,7 @@ function validateStoredNavigationState(state) {
         highestLineId = Math.max(highestLineId, Number(lineIdMatch[1]));
         lineIds.add(line.id);
     });
+    const interceptIds = new Set();
     (state.intercepts || []).forEach(intercept => {
         const interceptIdMatch = intercept && /^line-(\d+)$/.exec(intercept.id);
         const apPoint = intercept && pointsById.get(intercept.apPointId);
@@ -2289,6 +2301,27 @@ function validateStoredNavigationState(state) {
         }
         highestLineId = Math.max(highestLineId, Number(interceptIdMatch[1]));
         lineIds.add(intercept.id);
+        interceptIds.add(intercept.id);
+    });
+    const epCalculationDrIds = new Set();
+    (state.epCalculations || []).forEach(calculation => {
+        const drPoint = calculation &&
+            pointsById.get(calculation.drPointId);
+        const selectedLopIds = calculation && calculation.selectedLopIds;
+        if (
+            !drPoint ||
+            drPoint.type !== "DR" ||
+            epCalculationDrIds.has(calculation.drPointId) ||
+            !Array.isArray(selectedLopIds) ||
+            !Number.isFinite(calculation.huberCutoffNM) ||
+            calculation.huberCutoffNM < 0.01 ||
+            calculation.huberCutoffNM > 1000 ||
+            selectedLopIds.some(id => !interceptIds.has(id)) ||
+            new Set(selectedLopIds).size !== selectedLopIds.length
+        ) {
+            invalid("EP calculation settings");
+        }
+        epCalculationDrIds.add(calculation.drPointId);
     });
     if (state.nextLineId <= highestLineId) {
         invalid("line counter");
@@ -2332,6 +2365,7 @@ function clearNavigationGraph() {
     bearingLines = [];
     intercepts = [];
     greatCircleRoutes = [];
+    epCalculationSettings = new Map();
     selectedObject = null;
     mode = null;
     gcrStartPoint = null;
@@ -2358,6 +2392,15 @@ function rebuildNavigationState(state) {
         nextDrNumber = state.nextDrNumber;
         nextPointId = state.nextPointId;
         nextLineId = state.nextLineId;
+        epCalculationSettings = new Map(
+            (state.epCalculations || []).map(calculation => [
+                calculation.drPointId,
+                {
+                    selectedLopIds: calculation.selectedLopIds.slice(),
+                    huberCutoffNM: calculation.huberCutoffNM
+                }
+            ])
+        );
         const restoredPoints = new Map();
         state.points
             .filter(point => point.type === "FIX")
@@ -2607,12 +2650,16 @@ function openEpDialog() {
 
     epLopItems.replaceChildren();
     epLopCheckboxes = new Map();
+    const savedSettings = epCalculationSettings.get(selectedObject.id);
     intercepts.slice().reverse().forEach(intercept => {
         const label = document.createElement("label");
         label.className = "ep-lop-item";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
-        checkbox.checked = false;
+        checkbox.checked = Boolean(
+            savedSettings &&
+            savedSettings.selectedLopIds.includes(intercept.id)
+        );
         checkbox.value = intercept.id;
         const description = document.createElement("span");
         description.textContent = intercept.starName;
@@ -2621,7 +2668,9 @@ function openEpDialog() {
         epLopItems.appendChild(label);
         epLopCheckboxes.set(intercept.id, checkbox);
     });
-    epHuberCutoff.value = "1";
+    epHuberCutoff.value = savedSettings
+        ? String(savedSettings.huberCutoffNM)
+        : "1";
     epMessage.textContent = intercepts.length < 1
         ? "At least one LOP is needed to calculate an EP."
         : "";
@@ -2823,6 +2872,18 @@ function interceptLayers(intercept) {
     ].filter(Boolean);
 }
 
+function pruneEpCalculationSettings(deletedDrPointIds, deletedLopIds) {
+    epCalculationSettings.forEach((settings, drPointId) => {
+        if (deletedDrPointIds.has(drPointId)) {
+            epCalculationSettings.delete(drPointId);
+            return;
+        }
+        settings.selectedLopIds = settings.selectedLopIds.filter(
+            id => !deletedLopIds.has(id)
+        );
+    });
+}
+
 function confirmDeletion(message) {
     return window.confirm(message + "\nThis action cannot be undone.");
 }
@@ -2858,6 +2919,10 @@ function deleteSelectedObject() {
         removedLayers.forEach(layer => map.removeLayer(layer));
         objects = objects.filter(object => !removedLayers.has(object));
         intercepts = intercepts.filter(intercept => intercept !== selectedIntercept);
+        pruneEpCalculationSettings(
+            new Set(),
+            new Set([selectedIntercept.id])
+        );
         if (!intercepts.some(
             intercept => intercept.apPoint === selectedIntercept.apPoint
         )) {
@@ -3009,6 +3074,10 @@ function deleteSelectedObject() {
     navigationLines = navigationLines.filter(line => !affectedLines.has(line));
     bearingLines = bearingLines.filter(line => !affectedBearingLines.has(line));
     intercepts = intercepts.filter(intercept => !affectedIntercepts.has(intercept));
+    pruneEpCalculationSettings(
+        new Set(Array.from(affectedPoints, point => point.id)),
+        new Set(Array.from(affectedIntercepts, intercept => intercept.id))
+    );
     greatCircleRoutes = greatCircleRoutes.filter(
         route => !affectedGreatCircleRoutes.has(route)
     );
@@ -3192,10 +3261,16 @@ epForm.addEventListener("submit", event => {
         return;
     }
 
+    epCalculationSettings.set(drPoint.id, {
+        selectedLopIds: selectedLops.map(intercept => intercept.id),
+        huberCutoffNM
+    });
+
     let position;
     try {
         position = calculateRobustEp(drPoint, selectedLops, huberCutoffNM);
     } catch (error) {
+        persistNavigationState();
         epMessage.textContent = error && error.message
             ? error.message
             : "The EP calculation failed.";

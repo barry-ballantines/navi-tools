@@ -53,7 +53,9 @@ before a cascade deletion. **Clear** removes the navigation data from the map.
 Navigation data and the map's last center and zoom are saved in your browser's
 local storage. This data is specific to the browser and site origin. Use
 **IN/OUT** to view, download, or upload navigation JSON, and activate uploaded
-data in the app. Clearing the map removes its saved navigation graph.
+data in the app. Calc EP remembers the selected LOPs and Huber cutoff for each
+DR; these settings are included in navigation storage and IN/OUT JSON. Clearing
+the map removes its saved navigation graph.
 
 The map uses online map tiles and loads Leaflet and magnetic-variation assets
 from external services, so an internet connection is needed for those features.

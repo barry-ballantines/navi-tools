@@ -1187,6 +1187,133 @@ test("Calc EP projects the DR onto a single selected LOP", () => {
     );
 });
 
+test("Calc EP settings are saved per DR and round-trip through IN/OUT", () => {
+    const app = createApp();
+    const target = { lat: 12, lng: 34 };
+    const addSight = (name, bearing) => {
+        const apPosition = destinationPosition(
+            target,
+            (bearing + 180) % 360,
+            5
+        );
+        app.select("fixTool");
+        app.click(apPosition.lat, apPosition.lng);
+        app.select("intTool");
+        app.elements.intName.value = name;
+        app.elements.intBearing.value = String(bearing);
+        app.elements.intDistance.value = "5";
+        app.submit("intForm");
+    };
+    addSight("Alpha", 0);
+    addSight("Bravo", 90);
+
+    app.select("fixTool");
+    app.click(target.lat, target.lng);
+    app.select("drTool");
+    app.elements.drBearing.value = "0";
+    app.elements.drDistance.value = "10";
+    app.submit("drForm");
+    const drMarker = app.markers.find(marker => marker.options.alt === "DR 1");
+    drMarker.fire("click");
+    app.select("epTool");
+
+    const choiceForName = name => app.elements.epLopItems.children.find(
+        item => item.children[1].textContent === name
+    ).children[0];
+    choiceForName("Bravo").checked = true;
+    app.elements.epHuberCutoff.value = "2.5";
+    app.submit("epForm");
+
+    let saved = JSON.parse(
+        app.storageValues.get("navi-tools.navigation.v1")
+    );
+    const drId = saved.points.find(
+        point => point.type === "DR" && point.label === "DR 1"
+    ).id;
+    const alphaLopId = saved.intercepts.find(
+        intercept => intercept.starName === "Alpha"
+    ).id;
+    assert.deepEqual(saved.epCalculations, [{
+        drPointId: drId,
+        selectedLopIds: [
+            saved.intercepts.find(intercept => intercept.starName === "Bravo").id
+        ],
+        huberCutoffNM: 2.5
+    }]);
+
+    drMarker.fire("click");
+    app.select("epTool");
+    assert.equal(choiceForName("Alpha").checked, false);
+    assert.equal(choiceForName("Bravo").checked, true);
+    assert.equal(app.elements.epHuberCutoff.value, "2.5");
+    choiceForName("Alpha").checked = true;
+    choiceForName("Bravo").checked = false;
+    app.elements.epHuberCutoff.value = "3.25";
+    app.submit("epForm");
+
+    saved = JSON.parse(app.storageValues.get("navi-tools.navigation.v1"));
+    assert.deepEqual(saved.epCalculations, [{
+        drPointId: drId,
+        selectedLopIds: [alphaLopId],
+        huberCutoffNM: 3.25
+    }]);
+    app.select("ioTool");
+    const exportedJson = app.elements.ioText.value;
+    assert.deepEqual(JSON.parse(exportedJson).epCalculations, saved.epCalculations);
+
+    const invalidImport = createApp();
+    invalidImport.select("ioTool");
+    const invalidSettings = JSON.parse(exportedJson);
+    invalidSettings.epCalculations[0].selectedLopIds = ["line-999"];
+    invalidImport.editIoText(JSON.stringify(invalidSettings));
+    invalidImport.elements.ioActivate.onclick();
+    assert.match(
+        invalidImport.elements.ioMessage.textContent,
+        /EP calculation settings/
+    );
+    assert.equal(invalidImport.markers.length, 0);
+
+    const imported = createApp();
+    imported.select("ioTool");
+    imported.editIoText(exportedJson);
+    imported.elements.ioActivate.onclick();
+    assert.match(imported.text(), /Navigation data activated/);
+    imported.markers.find(marker => marker.options.alt === "DR 1").fire("click");
+    imported.select("epTool");
+    const importedChoiceForName = name =>
+        imported.elements.epLopItems.children.find(
+            item => item.children[1].textContent === name
+        ).children[0];
+    assert.equal(importedChoiceForName("Alpha").checked, true);
+    assert.equal(importedChoiceForName("Bravo").checked, false);
+    assert.equal(imported.elements.epHuberCutoff.value, "3.25");
+
+    imported.elements.epCancel.onclick();
+    imported.lines.find(
+        line => line.options.className === "navigation-line navigation-line-intercept-lop"
+    ).fire("click");
+    imported.deleteKey();
+    const afterLopDelete = JSON.parse(
+        imported.storageValues.get("navi-tools.navigation.v1")
+    );
+    assert.deepEqual(afterLopDelete.epCalculations[0].selectedLopIds, []);
+    const restoredAfterLopDelete = createApp({
+        storageValues: imported.storageValues
+    });
+    assert.doesNotMatch(restoredAfterLopDelete.text(), /Navigation data load failed/);
+
+    imported.markers.find(marker => marker.options.alt === "DR 1").fire("click");
+    imported.deleteKey();
+    const afterDrDelete = JSON.parse(
+        imported.storageValues.get("navi-tools.navigation.v1")
+    );
+    assert.deepEqual(afterDrDelete.epCalculations, []);
+    const restoredAfterDrDelete = createApp({
+        storageValues: imported.storageValues
+    });
+    assert.doesNotMatch(restoredAfterDrDelete.text(), /Navigation data load failed/);
+});
+
 test("Calc EP respects selected LOPs and reports parallel lines", () => {
     const app = createApp();
     const addSight = (name, latitude) => {
