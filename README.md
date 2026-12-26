@@ -40,7 +40,8 @@ navigation objects.
 - **Calc EP** — Select a DR and choose Calc EP to calculate a FIX using selected
   celestial LOPs. The robust Huber least-squares fit uses the DR as its local
   origin; adjust the Huber cutoff (default 1 nm) to control outlier resistance.
-  At least two non-parallel LOPs are required.
+  With one LOP, the EP is the closest point on that line to the DR. Multiple
+  LOPs must not all be parallel or too close to parallel.
 
 Select points or lines to view their details. FIX positions and labels, line
 bearing and distance, and INT sight data can be edited in the information panel.
@@ -52,7 +53,9 @@ before a cascade deletion. **Clear** removes the navigation data from the map.
 Navigation data and the map's last center and zoom are saved in your browser's
 local storage. This data is specific to the browser and site origin. Use
 **IN/OUT** to view, download, or upload navigation JSON, and activate uploaded
-data in the app. Clearing the map removes its saved navigation graph.
+data in the app. Calc EP remembers the selected LOPs and Huber cutoff for each
+DR; these settings are included in navigation storage and IN/OUT JSON. Clearing
+the map removes its saved navigation graph.
 
 The map uses online map tiles and loads Leaflet and magnetic-variation assets
 from external services, so an internet connection is needed for those features.
