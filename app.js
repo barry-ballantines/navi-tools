@@ -3204,6 +3204,14 @@ epForm.addEventListener("submit", event => {
 
     closeEpDialog();
     const epPoint = createPoint("FIX", position, "FIX " + nextFixNumber++);
+    const distanceNM = distanceNMBetween(drPoint.latlng, epPoint.latlng);
+    if (distanceNM > 0) {
+        createBearingLine(
+            epPoint,
+            initialBearingBetween(drPoint.latlng, epPoint.latlng),
+            distanceNM
+        );
+    }
     selectObject(epPoint);
     persistNavigationState();
 });

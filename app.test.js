@@ -1106,11 +1106,24 @@ test("Calc EP robustly fits selected celestial LOPs and persists a new FIX", () 
     assert.equal(epPoint.options.alt, "FIX 7");
     assert.equal(epPoint.options.draggable, true);
     assert.ok(distanceInNM(epPoint.getLatLng(), target) < 1);
+    const epBearingLine = app.lines.find(
+        line => line.options.className === "navigation-line navigation-line-bearing"
+    );
+    assert.equal(
+        epBearingLine.options.className,
+        "navigation-line navigation-line-bearing"
+    );
+    assert.ok(
+        distanceInNM(epBearingLine.latlngs[0], drPoint.getLatLng()) < 0.01
+    );
+    assert.equal(epBearingLine.latlngs[1], epPoint.getLatLng());
     assert.equal(app.elements.pointLabel.value, "FIX 7");
     const saved = JSON.parse(
         app.storageValues.get("navi-tools.navigation.v1")
     );
     assert.equal(saved.points.filter(point => point.type === "FIX").length, 7);
+    assert.equal(saved.bearingLines.length, 1);
+    assert.equal(saved.bearingLines[0].fixPointId, "point-8");
     assert.deepEqual(
         [saved.points[saved.points.length - 1].lat,
             saved.points[saved.points.length - 1].lng],
@@ -1119,6 +1132,17 @@ test("Calc EP robustly fits selected celestial LOPs and persists a new FIX", () 
 
     const restored = createApp({ storageValues: app.storageValues });
     assert.equal(restored.markers.length, 8);
+    const restoredBearingLine = restored.lines.find(
+        line => line.options.className === "navigation-line navigation-line-bearing"
+    );
+    assert.ok(restoredBearingLine);
+    assert.ok(
+        distanceInNM(
+            restoredBearingLine.latlngs[0],
+            restored.markers.find(marker => marker.options.alt === "DR 1")
+                .getLatLng()
+        ) < 0.01
+    );
     assert.equal(
         restored.markers.find(marker => marker.options.alt === "FIX 7")
             .options.alt,
