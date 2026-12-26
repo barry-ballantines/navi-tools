@@ -1126,6 +1126,43 @@ test("Calc EP robustly fits selected celestial LOPs and persists a new FIX", () 
     );
 });
 
+test("Calc EP projects the DR onto a single selected LOP", () => {
+    const app = createApp();
+    app.select("fixTool");
+    app.click(0, 0);
+    app.select("drTool");
+    app.elements.drBearing.value = "0";
+    app.elements.drDistance.value = "1";
+    app.submit("drForm");
+    const drPoint = app.markers[1].getLatLng();
+    const lopCenter = destinationPosition(drPoint, 90, 10);
+    const apPosition = destinationPosition(lopCenter, 225, 5);
+
+    app.select("fixTool");
+    app.click(apPosition.lat, apPosition.lng);
+    app.select("intTool");
+    app.elements.intName.value = "Single LOP";
+    app.elements.intBearing.value = "45";
+    app.elements.intDistance.value = "5";
+    app.submit("intForm");
+
+    app.markers[1].fire("click");
+    app.select("epTool");
+    assert.equal(app.elements.epLopItems.children.length, 1);
+    assert.equal(app.elements.epLopItems.children[0].children[0].checked, false);
+    app.elements.epLopItems.children[0].children[0].checked = true;
+    app.submit("epForm");
+
+    const epPoint = app.markers[app.markers.length - 1];
+    const expectedPosition = destinationPosition(drPoint, 45, 10 / Math.sqrt(2));
+    assert.equal(epPoint.options.alt, "FIX 3");
+    assert.ok(distanceInNM(epPoint.getLatLng(), expectedPosition) < 0.01);
+    assert.ok(
+        Math.abs(distanceInNM(epPoint.getLatLng(), drPoint) - 10 / Math.sqrt(2)) <
+            0.01
+    );
+});
+
 test("Calc EP respects selected LOPs and reports parallel lines", () => {
     const app = createApp();
     const addSight = (name, latitude) => {

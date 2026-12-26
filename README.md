@@ -40,7 +40,8 @@ navigation objects.
 - **Calc EP** — Select a DR and choose Calc EP to calculate a FIX using selected
   celestial LOPs. The robust Huber least-squares fit uses the DR as its local
   origin; adjust the Huber cutoff (default 1 nm) to control outlier resistance.
-  At least two non-parallel LOPs are required.
+  With one LOP, the EP is the closest point on that line to the DR. Multiple
+  LOPs must not all be parallel or too close to parallel.
 
 Select points or lines to view their details. FIX positions and labels, line
 bearing and distance, and INT sight data can be edited in the information panel.

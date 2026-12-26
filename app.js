@@ -1270,6 +1270,17 @@ function calculateRobustEp(drPoint, lopLines, huberCutoffNM) {
             offset: normalEast * centerEast + normalNorth * centerNorth
         };
     });
+    if (observations.length === 1) {
+        const [observation] = observations;
+        const east = observation.normalEast * observation.offset;
+        const north = observation.normalNorth * observation.offset;
+        const distanceNM = Math.hypot(east, north);
+        const bearing = distanceNM === 0
+            ? 0
+            : (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+        return destinationPoint(drPoint.latlng, bearing, distanceNM);
+    }
+
     let east = 0;
     let north = 0;
     let converged = false;
@@ -2611,8 +2622,8 @@ function openEpDialog() {
         epLopCheckboxes.set(intercept.id, checkbox);
     });
     epHuberCutoff.value = "1";
-    epMessage.textContent = intercepts.length < 2
-        ? "At least two LOPs are needed to calculate an EP."
+    epMessage.textContent = intercepts.length < 1
+        ? "At least one LOP is needed to calculate an EP."
         : "";
     activateButton("epTool");
     epDialog.showModal();
@@ -3164,10 +3175,10 @@ epForm.addEventListener("submit", event => {
     if (
         !points.includes(drPoint) ||
         drPoint.type !== "DR" ||
-        selectedLops.length < 2
+        selectedLops.length < 1
     ) {
         epMessage.textContent =
-            "Select a DR point and at least two LOPs to calculate an EP.";
+            "Select a DR point and at least one LOP to calculate an EP.";
         return;
     }
     if (
